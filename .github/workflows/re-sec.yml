@@ -14,6 +14,11 @@ on:
         type: string
         default: "1.10.1"
 
+permissions:
+  contents: read
+  id-token: write
+  security-events: write
+
 jobs:
   resec-orchestrator:
     runs-on: ubuntu-latest
