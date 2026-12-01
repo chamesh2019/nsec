@@ -1,7 +1,7 @@
 name: ReSec Orchestrator
 
 on:
-  workflow_call:
+  workflow_dispatch:
     inputs:
       validate-secrets:
         description: "Send HTTP probes to verify if detected secrets are active"
