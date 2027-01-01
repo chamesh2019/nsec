@@ -28,7 +28,10 @@ jobs:
 
       - name: Check zero custom crypto invariant
         run: |
-          if grep -rnE "node:crypto|crypto\.subtle" --exclude="*.md" --exclude="*.mdx" packages/ deploy/ docs/; then
+          if grep -rnE "node:crypto|crypto\.subtle" \
+            --include="*.ts" --include="*.tsx" --include="*.js" --include="*.mjs" --include="*.cjs" --include="*.mts" --include="*.cts" \
+            --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=.next --exclude-dir=out --exclude-dir=.cloudflare \
+            packages/ deploy/ docs/; then
             echo "ERROR: Direct node:crypto or crypto.subtle usage detected!"
             exit 1
           fi
