@@ -1,5 +1,11 @@
 # @nsec/crypto
 
+## 0.5.1
+
+### Patch Changes
+
+- de3b281: Enable npm OIDC trusted publishing with provenance.
+
 ## 0.5.0
 
 ### Minor Changes

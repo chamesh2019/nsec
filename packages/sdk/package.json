@@ -1,6 +1,6 @@
 {
   "name": "@nsec/sdk",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Zero-knowledge Node.js runtime SDK for NullSec",
   "license": "Apache-2.0",
   "type": "module",

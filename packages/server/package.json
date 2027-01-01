@@ -1,6 +1,6 @@
 {
   "name": "@nsec/server",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Zero-knowledge REST API, Kubernetes Auth Engine, and Web Admin Dashboard for NullSec",
   "license": "Apache-2.0",
   "type": "module",
