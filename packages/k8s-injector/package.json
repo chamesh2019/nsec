@@ -33,7 +33,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@hono/node-server": "^1.13.8",
+    "@hono/node-server": "^2.2.0",
     "@kubernetes/client-node": "^2.0.3",
     "@nsec/core": "workspace:*",
     "@nsec/crypto": "workspace:*",

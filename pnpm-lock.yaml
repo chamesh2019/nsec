@@ -155,8 +155,8 @@ importers:
   packages/k8s-injector:
     dependencies:
       '@hono/node-server':
-        specifier: ^1.13.8
-        version: 1.19.17(hono@4.13.3)
+        specifier: ^2.2.0
+        version: 2.2.0(hono@4.13.3)
       '@kubernetes/client-node':
         specifier: ^2.0.3
         version: 2.0.3(bare-buffer@3.7.4)
@@ -252,8 +252,8 @@ importers:
   packages/server:
     dependencies:
       '@hono/node-server':
-        specifier: ^1.13.8
-        version: 1.19.17(hono@4.13.3)
+        specifier: ^2.2.0
+        version: 2.2.0(hono@4.13.3)
       '@nsec/core':
         specifier: workspace:*
         version: link:../core
@@ -771,11 +771,11 @@ packages:
       react: ^16 || ^17 || ^18
       react-dom: ^16 || ^17 || ^18
 
-  '@hono/node-server@1.19.17':
-    resolution: {integrity: sha512-dSneS5qhiauZWGDCeK4o695Xd9nUNjviSZCMQrj10eetr8Uln1ucn6bbphOM6UynAMMtNIzZNSpL9vnASJwrPQ==}
-    engines: {node: '>=18.14.1'}
+  '@hono/node-server@2.2.0':
+    resolution: {integrity: sha512-eRiJ2DMgLE5RPSUmU/MApJpXf5TqK3RnGdqXldPExzX/90FdXN4o92r4TDSXowMSEJ6HSNJB6XfBiuiGsqdP4g==}
+    engines: {node: '>=22.12.0'}
     peerDependencies:
-      hono: ^4
+      hono: ^4 || ^5.0.0-0
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -3765,7 +3765,7 @@ snapshots:
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
 
-  '@hono/node-server@1.19.17(hono@4.13.3)':
+  '@hono/node-server@2.2.0(hono@4.13.3)':
     dependencies:
       hono: 4.13.3
 
