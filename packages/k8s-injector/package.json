@@ -1,6 +1,6 @@
 {
   "name": "@nsec/k8s-injector",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "NullSec Kubernetes MutatingAdmissionWebhook and Zero-Knowledge Ephemeral Key Broker",
   "license": "Apache-2.0",
   "type": "module",

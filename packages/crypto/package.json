@@ -1,6 +1,6 @@
 {
   "name": "@nsec/crypto",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Zero-knowledge cryptographic policy layer for NullSec powered by jose and libsodium",
   "license": "Apache-2.0",
   "type": "module",

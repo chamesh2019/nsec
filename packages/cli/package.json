@@ -1,6 +1,6 @@
 {
   "name": "@nsec/cli",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "NullSec CLI - Zero-knowledge secret vault for local runtime process injection and team/K8s management",
   "license": "Apache-2.0",
   "type": "module",

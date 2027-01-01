@@ -1,5 +1,13 @@
 # @nsec/core
 
+## 0.5.1
+
+### Patch Changes
+
+- de3b281: Enable npm OIDC trusted publishing with provenance.
+- Updated dependencies [de3b281]
+  - @nsec/crypto@0.5.1
+
 ## 0.5.0
 
 ### Minor Changes
