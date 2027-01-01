@@ -1,153 +1,125 @@
+import { verifyDashboardTicketJwt } from '@nsec/crypto';
 import { Hono } from 'hono';
-import { verifySignatureAsync, type SignedMessage } from '@nsec/crypto';
 import type { DatabaseAdapter } from '../db/types.js';
-import { globalSessionStore, extractSessionToken } from '../middleware/session.js';
-
-export interface DashboardTicketPayload {
-  action: 'dashboard_login';
-  email: string;
-  serverUrl?: string;
-  nonce: string;
-}
+import {
+  createPersistentSession,
+  deletePersistentSession,
+  extractSessionToken,
+  getPersistentSession,
+  SESSION_COOKIE_NAME
+} from '../middleware/session.js';
+import { SERVER_VERSION } from '../version.js';
 
 export function createSessionRoutes(db: DatabaseAdapter): Hono {
   const router = new Hono();
 
-  // POST /api/v1/auth/session - Exchange cryptographic login ticket for session
+  // POST /api/v1/auth/session
   router.post('/api/v1/auth/session', async (c) => {
     const body = await c.req.json().catch(() => ({}));
     if (!body || typeof body.ticket !== 'string') {
-      return c.json({
-        error: 'ValidationError',
-        message: 'Missing or invalid "ticket" string in request body'
-      }, 400);
+      return c.json({ error: 'ValidationError', message: 'Missing or invalid "ticket" JWT string.' }, 400);
     }
 
-    let signedMessage: SignedMessage<DashboardTicketPayload>;
-    try {
-      const decodedJson = Buffer.from(body.ticket, 'base64url').toString('utf-8');
-      signedMessage = JSON.parse(decodedJson);
-    } catch {
-      return c.json({
-        error: 'ValidationError',
-        message: 'Malformed base64url ticket payload'
-      }, 400);
+    const verified = await verifyDashboardTicketJwt(body.ticket);
+    if (!verified.valid || !verified.kid || !verified.jti || !verified.email) {
+      return c.json({ error: 'AuthenticationError', message: verified.error || 'Invalid login ticket.' }, 401);
     }
 
-    const { payload, signature, publicKey, timestamp } = signedMessage;
-
-    if (!payload || payload.action !== 'dashboard_login' || !payload.email || !payload.nonce) {
-      return c.json({
-        error: 'ValidationError',
-        message: 'Invalid ticket structure (must contain action="dashboard_login", email, nonce)'
-      }, 400);
+    const expiresAtMs = (verified.exp ? verified.exp * 1000 : Date.now() + 60_000) + 60_000;
+    const isFresh = await db.consumeNonce(verified.jti, expiresAtMs);
+    if (!isFresh) {
+      return c.json({ error: 'AuthenticationError', message: 'Login ticket replay detected.' }, 401);
     }
 
-    const now = Date.now();
-    if (Math.abs(now - timestamp) > 60_000) {
-      return c.json({
-        error: 'AuthenticationError',
-        message: 'Login ticket has expired (must be used within 60 seconds of generation)'
-      }, 401);
-    }
-
-    if (globalSessionStore.isNonceUsed(payload.nonce)) {
-      return c.json({
-        error: 'AuthenticationError',
-        message: 'Login ticket has already been used (replay detected)'
-      }, 401);
-    }
-
-    const isValidSig = await verifySignatureAsync(signedMessage);
-    if (!isValidSig) {
-      return c.json({
-        error: 'AuthenticationError',
-        message: 'Invalid cryptographic signature in login ticket'
-      }, 401);
-    }
-
-    // Lookup user by signing key
-    const user = await db.getUserBySigningKey(publicKey);
+    const user = await db.getUserBySigningKid(verified.kid);
     if (!user) {
-      return c.json({
-        error: 'AuthenticationError',
-        message: 'Public key in ticket is not registered with any server account'
-      }, 401);
+      return c.json({ error: 'AuthenticationError', message: 'Signing key not registered.' }, 401);
     }
 
-    if (user.email.toLowerCase() !== payload.email.toLowerCase()) {
-      return c.json({
-        error: 'ValidationError',
-        message: `Ticket email (${payload.email}) does not match registered email (${user.email})`
-      }, 400);
+    if (user.email.toLowerCase() !== verified.email.toLowerCase()) {
+      return c.json({ error: 'ValidationError', message: 'Ticket email does not match registered user.' }, 400);
     }
 
     if (user.role !== 'admin') {
-      return c.json({
-        error: 'Forbidden',
-        message: 'Administrator role required to access server web dashboard'
-      }, 403);
+      return c.json({ error: 'Forbidden', message: 'Administrator role required for web dashboard.' }, 403);
     }
 
-    globalSessionStore.markNonceUsed(payload.nonce);
-    const session = globalSessionStore.createSession(user);
-
+    const { token, record } = await createPersistentSession(db, user.id);
     c.header(
       'Set-Cookie',
-      `nsec_session=${encodeURIComponent(session.token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=7200`
+      `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=7200`
     );
 
-    return c.json({
-      token: session.token,
-      user: session.user,
-      expiresAt: session.expiresAt
-    }, 200);
+    return c.json(
+      {
+        token,
+        user: {
+          id: user.id,
+          email: user.email,
+          role: user.role,
+          publicKeys: user.publicKeys,
+          createdAt: user.createdAt
+        },
+        expiresAt: record.expiresAt
+      },
+      200
+    );
   });
 
-  // GET /api/v1/auth/session/me - Check active session and fetch dashboard overview stats
+  // GET /api/v1/auth/session/me
   router.get('/api/v1/auth/session/me', async (c) => {
     const token = extractSessionToken(c.req.header());
     if (!token) {
       return c.json({ error: 'AuthenticationError', message: 'No active session' }, 401);
     }
 
-    const session = globalSessionStore.getSession(token);
+    const session = await getPersistentSession(db, token);
     if (!session) {
       return c.json({ error: 'AuthenticationError', message: 'Session expired or invalid' }, 401);
     }
 
+    const user = await db.getUserById(session.userId);
+    if (!user) {
+      return c.json({ error: 'AuthenticationError', message: 'Session user not found' }, 401);
+    }
+
     const allUsers = await db.listUsers();
     const invites = await db.listInviteTokens();
-    const projects = await db.getProjectsForUser(session.user.id);
+    const projects = await db.getProjectsForUser(user.id);
 
-    return c.json({
-      user: session.user,
-      stats: {
-        totalUsers: allUsers.length,
-        adminUsers: allUsers.filter((u) => u.role === 'admin').length,
-        pendingInvites: invites.length,
-        totalProjects: projects.length
+    return c.json(
+      {
+        user: {
+          id: user.id,
+          email: user.email,
+          role: user.role,
+          publicKeys: user.publicKeys,
+          createdAt: user.createdAt
+        },
+        stats: {
+          totalUsers: allUsers.length,
+          adminUsers: allUsers.filter((u) => u.role === 'admin').length,
+          pendingInvites: invites.length,
+          totalProjects: projects.length
+        },
+        version: SERVER_VERSION
       },
-      version: '0.2.0'
-    }, 200);
+      200
+    );
   });
 
-  // DELETE /api/v1/auth/session - Logout
+  // DELETE /api/v1/auth/session
   router.delete('/api/v1/auth/session', async (c) => {
     const token = extractSessionToken(c.req.header());
     if (token) {
-      globalSessionStore.deleteSession(token);
+      await deletePersistentSession(db, token);
     }
-
     c.header(
       'Set-Cookie',
-      'nsec_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT'
+      `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`
     );
-
     return c.json({ success: true }, 200);
   });
 
   return router;
 }
-
-export const sessionRoutes = createSessionRoutes;

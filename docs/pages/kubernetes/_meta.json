@@ -1,0 +1,6 @@
+{
+  "overview": "Overview & Auth Setup",
+  "agent-injector": "Pod Agent Injector",
+  "crd-operator": "CRD Operator",
+  "helm-chart": "Helm Chart"
+}

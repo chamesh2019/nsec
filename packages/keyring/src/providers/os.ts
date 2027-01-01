@@ -1,6 +1,6 @@
 import { AsyncEntry } from '@napi-rs/keyring';
-import type { KeyringCredentials, KeyringStorage, StorageMode } from '../types.js';
 import { InvalidCredentialsError } from '../errors.js';
+import type { KeyringCredentials, KeyringStorage, StorageMode } from '../types.js';
 
 export class OSKeyringProvider implements KeyringStorage {
   public readonly name: StorageMode = 'keyring';
@@ -24,7 +24,7 @@ export class OSKeyringProvider implements KeyringStorage {
     try {
       const entry = new AsyncEntry(this.service, '__nullsec_index__');
       const data = await entry.getPassword();
-      return data ? JSON.parse(data) : [];
+      return data ? (JSON.parse(data) as string[]) : [];
     } catch {
       return [];
     }
@@ -34,12 +34,19 @@ export class OSKeyringProvider implements KeyringStorage {
     try {
       const entry = new AsyncEntry(this.service, '__nullsec_index__');
       await entry.setPassword(JSON.stringify(Array.from(new Set(accounts))));
-    } catch {}
+    } catch {
+      // ignore index persistence errors
+    }
   }
 
   async saveCredentials(account: string, credentials: KeyringCredentials): Promise<void> {
-    if (!credentials || !credentials.keyId || !credentials.privateKey) {
-      throw new InvalidCredentialsError('Both keyId and privateKey are required.');
+    if (
+      !credentials ||
+      !credentials.keyId ||
+      !credentials.encryptionPrivateKeyJwk ||
+      !credentials.signingPrivateKeyJwk
+    ) {
+      throw new InvalidCredentialsError('keyId, signingPrivateKeyJwk, and encryptionPrivateKeyJwk are required.');
     }
     const payload = JSON.stringify({ ...credentials });
     const entry = new AsyncEntry(this.service, account);
@@ -57,7 +64,7 @@ export class OSKeyringProvider implements KeyringStorage {
       const entry = new AsyncEntry(this.service, account);
       const payload = await entry.getPassword();
       if (!payload) return null;
-      return JSON.parse(payload);
+      return JSON.parse(payload) as KeyringCredentials;
     } catch {
       return null;
     }

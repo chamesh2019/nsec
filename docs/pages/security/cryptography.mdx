@@ -1,0 +1,27 @@
+# Cryptographic Specification
+
+NullSec enforces a **Zero Custom Cryptography** invariant: zero direct imports of `node:crypto` or `globalThis.crypto.subtle` exist anywhere in `packages/`, `deploy/`, or `docs/`.
+
+All operations live inside `@nsec/crypto` and delegate strictly to:
+- **`jose`** (RFC 7515 / 7516 / 7517 / 7519 / 7638)
+- **`libsodium-wrappers-sumo`** (Argon2id, BLAKE2b-256, XSalsa20-Poly1305, CSPRNG, `memcmp`)
+- **`nanoid`** (prefixed collision-resistant resource IDs)
+
+## Primitive Mapping
+
+| Purpose | Standard / Algorithm | Audited Library API |
+| :--- | :--- | :--- |
+| Signing identity keys | `EdDSA` / `Ed25519` JWK (`kid` = RFC 7638 SHA-256 thumbprint) | `jose.generateKeyPair` |
+| Encryption identity keys | `ECDH-ES+A256KW` / `X25519` JWK | `jose.generateKeyPair` |
+| Project Master Key (`PK`) | 256-bit symmetric `A256GCM` JWK | `jose.generateSecret` |
+| Secrets blob encryption | Compact JWE (`alg: dir`, `enc: A256GCM`, `typ: nsec-secrets+jwe`) | `jose.CompactEncrypt` |
+| Per-user & K8s role key wrap | Compact JWE (`alg: ECDH-ES+A256KW`, `enc: A256GCM`, `typ: nsec-keywrap+jwe`) | `jose.CompactEncrypt` |
+| Split-key CI/CD token wrap | Compact JWE (`alg: A256KW`, `enc: A256GCM`, `typ: nsec-tokenwrap+jwe`) | `jose.CompactEncrypt` |
+| API request authentication | `Authorization: NSec-JWS <jwt>` (`EdDSA`, `htm`, `htu`, BLAKE2b `ath`, `jti`, `exp: 60s`) | `jose.SignJWT` / `jwtVerify` |
+| Dashboard login ticket | `EdDSA` JWT (`typ: nsec-ticket+jwt`, `aud`, `sub`, `jti`, `exp: 60s`) | `jose.SignJWT` / `jwtVerify` |
+| Kubernetes OIDC verification | Remote or local JWKS verification | `jose.createRemoteJWKSet` / `jwtVerify` |
+| Token / body / drift hashing | BLAKE2b-256 hex digest | `sodium.crypto_generichash` |
+| Constant-time equality | Digest comparison | `sodium.memcmp` |
+| Headless keyring encryption | Argon2id + XSalsa20-Poly1305 | `sodium.crypto_pwhash` + `crypto_secretbox_easy` |
+| CSPRNG tokens | Cryptographically random URL-safe bytes | `sodium.randombytes_buf` |
+| Resource identifiers | Prefixed IDs (`usr_`, `proj_`, `tok_`, `inv_`, `k8s_cls_`, `k8s_rol_`) | `nanoid` |

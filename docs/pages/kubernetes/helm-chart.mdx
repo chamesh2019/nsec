@@ -1,0 +1,37 @@
+# Helm Chart (`charts/nullsec`)
+
+Install the full NullSec stack (CRDs, Server StatefulSet, MutatingAdmissionWebhook Agent Injector, CRD Operator, and RBAC) via Helm:
+
+```bash
+helm install nullsec ./charts/nullsec \
+  --namespace nullsec-system --create-namespace \
+  --set injector.certManager.enabled=true
+```
+
+## Common Configurations
+
+### External NullSec Server (e.g., Cloudflare Workers or Docker)
+
+```bash
+helm install nullsec ./charts/nullsec \
+  --namespace nullsec-system --create-namespace \
+  --set server.enabled=false \
+  --set server.externalUrl=https://nullsec.example.com \
+  --set injector.certManager.enabled=true
+```
+
+### Key `values.yaml` Settings
+
+| Value | Default | Description |
+| :--- | :--- | :--- |
+| `server.enabled` | `true` | Deploy in-cluster SQLite-backed `StatefulSet`. |
+| `server.externalUrl` | `""` | Override server URL when `server.enabled=false`. |
+| `server.persistence.size` | `2Gi` | PVC size for `/data/nullsec.db`. |
+| `injector.enabled` | `true` | Deploy MutatingAdmissionWebhook & ephemeral key broker. |
+| `injector.replicas` | `2` | Webhook replica count. |
+| `injector.certManager.enabled` | `false` | Manage webhook TLS certs via `cert-manager`. |
+| `injector.failurePolicy` | `Fail` | Admission webhook failure policy. |
+| `operator.enabled` | `true` | Deploy `NullSecSecret` CRD Operator. |
+| `operator.reconcileIntervalSeconds` | `30` | Reconciliation polling interval. |
+| `networkPolicy.enabled` | `false` | Enable ingress `NetworkPolicy` for the server. |
+| `podDisruptionBudget.enabled` | `false` | Enable `PodDisruptionBudget` for the injector. |

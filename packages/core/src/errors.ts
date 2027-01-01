@@ -1,25 +1,25 @@
-export class ZVaultError extends Error {
+export class NullSecError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = 'ZVaultError';
+    this.name = 'NullSecError';
   }
 }
 
-export class ValidationError extends ZVaultError {
+export class ValidationError extends NullSecError {
   constructor(message: string) {
     super(message);
     this.name = 'ValidationError';
   }
 }
 
-export class ConfigError extends ZVaultError {
+export class ConfigError extends NullSecError {
   constructor(message: string) {
     super(message);
     this.name = 'ConfigError';
   }
 }
 
-export class ApiClientError extends ZVaultError {
+export class ApiClientError extends NullSecError {
   public readonly statusCode?: number;
   constructor(message: string, statusCode?: number) {
     super(message);

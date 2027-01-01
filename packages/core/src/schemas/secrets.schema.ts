@@ -1,34 +1,33 @@
 import { z } from 'zod';
 
-export const EncryptedSecretsPayloadSchema = z.object({
-  ciphertext: z.string().min(1),
-  iv: z.string().min(1),
-  tag: z.string().min(1),
-  version: z.number().int().default(1)
+export const EncryptedSecretsEnvelopeSchema = z.object({
+  jwe: z.string().min(1),
+  version: z.number().int().min(1).default(1)
 });
 
-export const EncryptedProjectKeySchema = z.object({
-  encryptedKey: z.string().min(1),
-  algorithm: z.literal('RSA-OAEP-4096')
+export const WrappedProjectKeySchema = z.object({
+  jwe: z.string().min(1),
+  alg: z.enum(['ECDH-ES+A256KW', 'A256KW']),
+  kid: z.string().optional()
 });
 
 export const SecretsResponseSchema = z.object({
   projectId: z.string(),
   environment: z.string(),
-  secretsPayload: EncryptedSecretsPayloadSchema,
-  encryptedProjectKey: EncryptedProjectKeySchema,
-  version: z.number().int(),
+  secretsPayload: EncryptedSecretsEnvelopeSchema,
+  encryptedProjectKey: WrappedProjectKeySchema,
+  version: z.number().int().min(1),
   updatedAt: z.string()
 });
 
 export const UploadSecretsInputSchema = z.object({
   projectId: z.string(),
   environment: z.string(),
-  secretsPayload: EncryptedSecretsPayloadSchema,
-  projectKeys: z.record(z.string(), EncryptedProjectKeySchema) // userId -> encryptedKey
+  secretsPayload: EncryptedSecretsEnvelopeSchema,
+  projectKeys: z.record(z.string(), WrappedProjectKeySchema)
 });
 
-export type EncryptedSecretsPayloadDTO = z.infer<typeof EncryptedSecretsPayloadSchema>;
-export type EncryptedProjectKeyDTO = z.infer<typeof EncryptedProjectKeySchema>;
+export type EncryptedSecretsEnvelopeDTO = z.infer<typeof EncryptedSecretsEnvelopeSchema>;
+export type WrappedProjectKeyDTO = z.infer<typeof WrappedProjectKeySchema>;
 export type SecretsResponseDTO = z.infer<typeof SecretsResponseSchema>;
 export type UploadSecretsInputDTO = z.infer<typeof UploadSecretsInputSchema>;

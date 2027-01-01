@@ -1,21 +1,31 @@
 {
   "name": "@nsec/core",
-  "version": "0.2.0",
-  "description": "Core schemas, configurations, and API clients for NullSec / ZVault",
-  "license": "MIT",
+  "version": "0.4.0",
+  "description": "Core JWK/JWE schemas, Kubernetes DTOs, config loader, and NSec-JWS API client for NullSec",
+  "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "files": [
-    "dist"
-  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
   "publishConfig": {
     "access": "public"
   },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chamesh2019/nsec.git",
+    "directory": "packages/core"
+  },
   "scripts": {
-    "build": "tsup src/index.ts --format esm,cjs --dts",
-    "dev": "tsup src/index.ts --format esm,cjs --dts --watch",
+    "build": "tsup src/index.ts --format esm --dts --clean",
+    "dev": "tsup src/index.ts --format esm --dts --watch",
+    "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test 'test/**/*.test.ts'",
     "clean": "rm -rf dist"
   },
@@ -25,6 +35,6 @@
   },
   "devDependencies": {
     "tsup": "^8.0.0",
-    "typescript": "^5.4.0"
+    "typescript": "^5.6.0"
   }
 }

@@ -1,0 +1,45 @@
+# Threat Model & RBAC
+
+## Strict Zero-Knowledge Server Boundary
+
+`@nsec/server` **only** persists:
+- Public signing (`Ed25519`) and encryption (`X25519`) JWKs
+- Compact JWE secrets envelopes (`project_secrets`)
+- Per-principal wrapped Project Master Keys (`project_keys`: `usr_*`, `tok_*`, `k8s_rol_*`)
+- BLAKE2b-256 hashes of invite tokens, split-key CI/CD `authBearer` tokens, and dashboard sessions
+- Single-use `jti` replay nonces (`used_nonces`)
+
+Even under full database compromise, attackers cannot decrypt secrets or forge signatures.
+
+## Split-Key CI/CD Service Tokens
+
+Service tokens use the format:
+
+```text
+nst_tok_<tokenId>_<authSecret>.<wrapKey>
+```
+
+- Only `blake2b("nst_tok_<tokenId>_<authSecret>")` is stored on the server.
+- The client strips `.<wrapKey>` before sending `Authorization: Bearer nst_tok_<tokenId>_<authSecret>`.
+- `@nsec/server` actively rejects requests if a client accidentally includes the `.` segment (`401`).
+- Unwrapping the Project Master Key happens exclusively in client memory using `<wrapKey>`.
+
+## Replay Protection & Persistent Sessions
+
+- Every `NSec-JWS` API request and `nsec-ticket+jwt` dashboard login ticket carries a 60-second expiry and unique `jti`.
+- Used `jti` values are atomically consumed in `DatabaseAdapter.consumeNonce` (`used_nonces` table), preventing replay across horizontally scaled replicas.
+- Dashboard login hands off the signed ticket via the `#auth=<ticket>` URL fragment, keeping credentials out of server access logs and browser history.
+
+## Project-Level RBAC
+
+Server-level roles (`admin` \| `member`) control server administration (user invites, role changes, Kubernetes cluster registration). Project access is enforced separately per project and environment:
+
+| Action | Required Project Role |
+| :--- | :--- |
+| Read project metadata / list K8s roles | `admin`, `developer`, or `viewer` |
+| Read encrypted secrets | `admin`, `developer`, or `viewer` (scoped to allowed environments) + wrapped key |
+| Upload encrypted secrets | `admin` or `developer` (scoped to allowed environments) |
+| Create / list / revoke CI/CD tokens | `admin` or `developer` |
+| Add/remove members & create/grant/revoke K8s roles | `admin` |
+
+Server admins do **not** bypass Zero-Knowledge or project membership checks. Unauthenticated user enumeration on `GET /api/v1/users/:idOrEmail` is blocked (`401`).

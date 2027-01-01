@@ -1,0 +1,5 @@
+{
+  "docker": "Docker & Compose",
+  "cloudflare": "Cloudflare Workers + D1 (cf CLI)",
+  "hosting-docs": "Hosting These Docs"
+}

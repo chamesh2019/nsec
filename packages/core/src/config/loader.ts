@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { NullSecConfigSchema, type NullSecConfig, type NullSecConfigInput } from '../schemas/config.schema.js';
-import { resolveEnvOverrides } from './env.js';
 import { ConfigError } from '../errors.js';
+import { type NullSecConfig, type NullSecConfigInput, NullSecConfigSchema } from '../schemas/config.schema.js';
+import { resolveEnvOverrides } from './env.js';
 
 const CONFIG_FILES = [
   'nullsec.config.json',
@@ -12,11 +12,7 @@ const CONFIG_FILES = [
   'nsec.config.json',
   '.nsecrc.json',
   '.nsecrc',
-  '.nsec/config.json',
-  'zvault.config.json',
-  '.zvaultrc.json',
-  '.zvaultrc',
-  '.zvault/config.json'
+  '.nsec/config.json'
 ];
 
 export async function findConfigFile(startDir: string = process.cwd()): Promise<string | null> {
@@ -37,7 +33,7 @@ export async function findConfigFile(startDir: string = process.cwd()): Promise<
 
     const parentDir = path.dirname(currentDir);
     if (parentDir === currentDir) {
-      break; // Reached root
+      break;
     }
     currentDir = parentDir;
   }
@@ -55,7 +51,7 @@ export async function loadConfig(
   if (configFile) {
     try {
       const rawContent = await fs.readFile(configFile, 'utf-8');
-      fileConfig = JSON.parse(rawContent);
+      fileConfig = JSON.parse(rawContent) as Record<string, unknown>;
     } catch (err: unknown) {
       throw new ConfigError(`Failed to parse config file ${configFile}: ${(err as Error)?.message}`);
     }
@@ -70,10 +66,11 @@ export async function loadConfig(
 
   const parseResult = NullSecConfigSchema.safeParse(merged);
   if (!parseResult.success) {
-    const issues = (parseResult.error as any).issues || (parseResult.error as any).errors || [];
-    const errorMsg = issues.length > 0
-      ? issues.map((e: any) => `${e.path?.join('.') || 'config'}: ${e.message}`).join('; ')
-      : parseResult.error.message;
+    const issues = parseResult.error.issues || [];
+    const errorMsg =
+      issues.length > 0
+        ? issues.map((e) => `${e.path?.join('.') || 'config'}: ${e.message}`).join('; ')
+        : parseResult.error.message;
     throw new ConfigError(`Invalid NullSec configuration: ${errorMsg}`);
   }
 

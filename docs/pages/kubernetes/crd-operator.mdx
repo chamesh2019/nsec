@@ -1,0 +1,49 @@
+# CRD Operator (`@nsec/k8s-operator`)
+
+The CRD Operator reconciles `NullSecClusterStore`, `NullSecStore`, and `NullSecSecret` custom resources (`secrets.nullsec.io/v1alpha1`) into native Kubernetes `Secret` objects.
+
+## Features
+
+- Supports cluster-scoped (`NullSecClusterStore`) and namespace-scoped (`NullSecStore`) stores.
+- Optional key filtering (`includeKeys`) and renaming (`keyMappings`).
+- Sets `ownerReferences` pointing to the `NullSecSecret` so deleting the CR garbage-collects the generated `Secret`.
+- Computes a BLAKE2b digest annotation (`secrets.nullsec.io/content-hash`) to skip redundant writes while **automatically healing drift** if the target `Secret` is tampered with or deleted.
+- Updates `.status` (`syncedVersion`, `lastSyncedAt`, `conditions: [{ type: "Ready", ... }]`).
+
+## Example Manifests
+
+```yaml
+apiVersion: secrets.nullsec.io/v1alpha1
+kind: NullSecClusterStore
+metadata:
+  name: default-store
+spec:
+  serverUrl: http://nullsec-server.nullsec-system.svc:4000
+  auth:
+    roleName: checkout-operator
+    privateKeySecretRef:
+      name: nullsec-cluster-key
+      namespace: nullsec-system
+      key: cluster.priv.jwk.json
+---
+apiVersion: secrets.nullsec.io/v1alpha1
+kind: NullSecSecret
+metadata:
+  name: checkout-env
+  namespace: checkout
+spec:
+  storeRef:
+    name: default-store
+    kind: NullSecClusterStore
+  project: checkout
+  environment: production
+  refreshIntervalSeconds: 60
+  includeKeys:
+    - DATABASE_URL
+    - REDIS_URL
+  keyMappings:
+    DATABASE_URL: DB_DSN
+  target:
+    name: checkout-runtime-secret
+    type: Opaque
+```

@@ -1,0 +1,36 @@
+name: Bug Report
+description: Report a bug in NullSec CLI, Server, SDK, or Kubernetes components
+labels: ["bug"]
+body:
+  - type: input
+    id: component
+    attributes:
+      label: Affected package / component
+      placeholder: "@nsec/cli, @nsec/server, @nsec/k8s-injector, charts/nullsec"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: "0.4.0"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior / logs
+    validations:
+      required: true

@@ -1,0 +1,43 @@
+{
+  "name": "@nsec/agent",
+  "version": "0.4.0",
+  "description": "Lightweight NullSec init/sidecar daemon rendering decrypted secrets to tmpfs",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "nsec-agent": "./dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chamesh2019/nsec.git",
+    "directory": "packages/agent"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test 'test/**/*.test.ts'",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@nsec/core": "workspace:*",
+    "@nsec/crypto": "workspace:*"
+  },
+  "devDependencies": {
+    "tsup": "^8.0.0",
+    "typescript": "^5.6.0"
+  }
+}

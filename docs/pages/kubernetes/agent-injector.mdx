@@ -1,0 +1,56 @@
+# Pod Agent Injector (`@nsec/k8s-injector` + `@nsec/agent`)
+
+The MutatingAdmissionWebhook intercepts Pod `CREATE` events carrying `nullsec.io/inject: "true"`, attaches a RAM-only `tmpfs` volume (`emptyDir: { medium: Memory }`) and short-lived projected ServiceAccount token (`audience: nullsec`, `expirationSeconds: 600`), and injects a hardened `nsec-agent` init container (plus optional live-refresh sidecar).
+
+## Zero-Knowledge Ephemeral Key Broker
+
+1. `nsec-agent` generates an **ephemeral X25519 keypair in memory** (never written to disk).
+2. It posts its projected ServiceAccount JWT and ephemeral public JWK to `POST /v1/k8s/rewrap` on `@nsec/k8s-injector`.
+3. The injector verifies the Pod via Kubernetes `TokenReview`, fetches ciphertext from `@nsec/server`, unwraps only the 32-byte Project Master Key, and **re-wraps it to the Pod's ephemeral X25519 key**. The broker never decrypts secret values.
+4. `nsec-agent` decrypts secrets inside the Pod and renders them atomically (`0o600`) to `tmpfs`.
+
+## Pod Annotations Reference
+
+| Annotation | Default | Description |
+| :--- | :--- | :--- |
+| `nullsec.io/inject` | — | Must be `"true"` to trigger injection. |
+| `nullsec.io/project` | *(required)* | NullSec project ID or slug. |
+| `nullsec.io/role` | *(required)* | Enrolled Kubernetes role name. |
+| `nullsec.io/env` | `"production"` | Target project environment. |
+| `nullsec.io/format` | `"files"` | Output format: `files`, `dotenv`, `json`, or `template`. |
+| `nullsec.io/mount-path` | `"/nullsec/secrets"` | Target `tmpfs` mount directory. |
+| `nullsec.io/agent-init-only` | `"false"` | Set `"true"` to run only `nsec-agent-init` (no sidecar). |
+| `nullsec.io/refresh-interval` | `"60"` | Sidecar poll interval in seconds. |
+| `nullsec.io/template` | — | Inline template replacing `{{ .Secrets.KEY }}`. |
+| `nullsec.io/template-output` | `"config.rendered"` | Output filename for `template` format. |
+
+## Example Deployment
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments-api
+  namespace: payments
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: payments-api
+  template:
+    metadata:
+      labels:
+        app: payments-api
+      annotations:
+        nullsec.io/inject: "true"
+        nullsec.io/project: "payments"
+        nullsec.io/role: "payments-api"
+        nullsec.io/env: "production"
+        nullsec.io/format: "files"
+        nullsec.io/mount-path: "/nullsec/secrets"
+    spec:
+      serviceAccountName: payments-api-sa
+      containers:
+        - name: api
+          image: ghcr.io/chamesh2019/payments-api:latest
+```

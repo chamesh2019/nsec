@@ -1,0 +1,22 @@
+name: Feature Request
+description: Propose a new feature or enhancement for NullSec
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: checkbox
+    id: security
+    attributes:
+      label: Security alignment
+      options:
+        - label: This proposal preserves strict Zero-Knowledge and uses no custom cryptography.

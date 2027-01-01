@@ -1,0 +1,66 @@
+# CLI Reference
+
+The CLI binary is exposed as `nsec` (and alias `nullsec`).
+
+## Core Commands
+
+| Command | Key Flags | Description |
+| :--- | :--- | :--- |
+| `nsec run -- <cmd...>` | `-e, --env`, `--storage`, `--no-keyring`, `--offline`, `--no-cache` | Decrypts secrets in memory and spawns `<cmd>` with injected `process.env`. |
+| `nsec register <email>` | `-s, --server`, `-t, --token`, `--storage` | Generates Ed25519/X25519 JWKs in OS Keyring and registers public keys. |
+| `nsec init` | `-p, --project`, `-s, --server`, `-e, --email`, `--storage` | Creates/links a project and writes `nullsec.config.json`. |
+| `nsec set <key> <value>` | `-e, --env` | Encrypts and uploads a secret value (auto-wraps new environment keys for members & K8s roles). |
+| `nsec get [key]` | `-e, --env` | Decrypts and prints one secret or a table of all secrets in the environment. |
+| `nsec migrate <file>` | `-e, --env`, `--storage`, `--dry-run` | Uploads `.env` entries and replaces values with `[REDACTED]` in place. |
+| `nsec member add <email>` | `-r, --role` (`admin` \| `developer` \| `viewer`), `-e, --environments` | Wraps Project Master Key to a teammate's X25519 public JWK. |
+| `nsec token create` | `-e, --env`, `-n, --name`, `--expires-at` | Creates a split-key CI/CD service token (`nst_<id>_<authSecret>.<wrapKey>`). |
+| `nsec dashboard` | `-s, --server`, `--storage`, `--no-open` | Generates a single-use `#auth=<jwt>` URL for the Web Admin Dashboard. |
+| `nsec rotate-keys` | `-s, --server`, `--storage` | Rotates your Ed25519/X25519 JWK bundle using existing `NSec-JWS` auth. |
+| `nsec whoami` | `-s, --server`, `--storage` | Shows active identity, server URL, storage mode, and JWK thumbprint fingerprints. |
+| `nsec keys` | `--storage` | Lists all stored server identities on this machine. |
+
+## Administration Commands (`admin` & `invite`)
+
+| Command | Description |
+| :--- | :--- |
+| `nsec invite <email> [--role admin\|member] [--days N]` | Generates a single-use invite token (`ns_inv_...`). |
+| `nsec admin users` | Lists all registered server users. |
+| `nsec admin promote <email>` | Promotes a user to server `admin`. |
+| `nsec admin demote <email>` | Demotes an admin to `member` (protects last remaining admin). |
+| `nsec admin invites` | Lists pending invite tokens. |
+| `nsec admin revoke-invite <id>` | Revokes a pending invite token. |
+
+## Kubernetes Commands (`k8s`)
+
+All `nsec k8s` commands communicate via REST with `@nsec/server` — `@nsec/cli` does **not** depend on `@kubernetes/client-node`.
+
+| Command | Description |
+| :--- | :--- |
+| `nsec k8s cluster register <name> --mode <oidc\|token_review>` | Registers a cluster's OIDC JWKS or `TokenReview` API endpoint. |
+| `nsec k8s cluster list` | Lists registered Kubernetes clusters. |
+| `nsec k8s role create <roleName> --cluster <c> -e <env> --namespaces <ns> --service-accounts <sa>` | Creates a role bound to namespaces, ServiceAccounts, and an X25519 public JWK (`--public-key-file` or `--generate-key-out`). |
+| `nsec k8s role list` | Lists roles in the active project and whether each has a wrapped key. |
+| `nsec k8s grant <roleName>` | Unwraps the Project Master Key locally and wraps it to the role's public JWK. |
+| `nsec k8s revoke <roleName>` | Deletes a Kubernetes role and removes its wrapped key from the server. |
+
+## Configuration & Environment Variables
+
+`nullsec.config.json`:
+
+```json
+{
+  "project": "my-app",
+  "defaultEnvironment": "development",
+  "serverUrl": "http://localhost:4000",
+  "environments": ["development", "staging", "production"],
+  "storage": "keyring"
+}
+```
+
+Supported environment variable overrides:
+- `NSEC_SERVER_URL` / `NULLSEC_SERVER_URL` (default: `http://localhost:4000`)
+- `NSEC_PROJECT` / `NULLSEC_PROJECT`
+- `NSEC_ENV` / `NULLSEC_ENV`
+- `NSEC_STORAGE` / `NULLSEC_STORAGE` (`keyring` \| `file` \| `memory`)
+- `NSEC_TOKEN` / `NULLSEC_TOKEN` (split-key CI/CD token)
+- `NSEC_KEYRING_PASSPHRASE` / `NULLSEC_KEYRING_PASSPHRASE` (Argon2id passphrase for `--storage file`)

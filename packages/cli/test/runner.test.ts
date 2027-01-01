@@ -1,5 +1,5 @@
-import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
 import { runCommandWithSecrets } from '../src/runner.js';
 
 describe('CLI Runner Engine', () => {
@@ -13,10 +13,7 @@ describe('CLI Runner Engine', () => {
   });
 
   it('propagates child process non-zero exit code', async () => {
-    const code = await runCommandWithSecrets(
-      [process.execPath, '-e', 'process.exit(42);'],
-      {}
-    );
+    const code = await runCommandWithSecrets([process.execPath, '-e', 'process.exit(42);'], {});
     assert.equal(code, 42);
   });
 });

@@ -1,0 +1,23 @@
+{
+  "name": "@nsec/deploy-cloudflare",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Workers + D1 deployment template for NullSec Server using cf CLI",
+  "license": "Apache-2.0",
+  "scripts": {
+    "dev": "cf dev",
+    "cf:build": "cf build",
+    "deploy": "cf deploy",
+    "cf-typegen": "cf workers types",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf .cloudflare dist"
+  },
+  "dependencies": {
+    "@nsec/server": "workspace:*"
+  },
+  "devDependencies": {
+    "cf": "^1.4.0",
+    "typescript": "^5.6.0"
+  }
+}

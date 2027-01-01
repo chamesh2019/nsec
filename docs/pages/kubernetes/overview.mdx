@@ -1,0 +1,42 @@
+# Kubernetes Integration Overview
+
+NullSec delivers **HashiCorp Vault-style native Kubernetes secret management** while preserving **strict end-to-end Zero-Knowledge**.
+
+Choose either (or both) delivery patterns:
+
+- **[Pod Agent Injector](/kubernetes/agent-injector)** (`@nsec/k8s-injector` + `@nsec/agent`): MutatingAdmissionWebhook injecting RAM-backed `emptyDir: { medium: Memory }` (`tmpfs`) volumes. Plaintext secrets never touch Kubernetes `Secret` objects or `etcd`.
+- **[CRD Operator](/kubernetes/crd-operator)** (`@nsec/k8s-operator`): Reconciles `NullSecClusterStore`, `NullSecStore`, and `NullSecSecret` CRDs (`secrets.nullsec.io/v1alpha1`) into native Kubernetes `Secret`s with `ownerReferences` and BLAKE2b drift healing.
+
+## Authentication Modes
+
+`@nsec/server` verifies projected Kubernetes ServiceAccount JWTs using either:
+
+1. **OIDC JWKS (`mode: oidc`)** — recommended when `@nsec/server` runs outside the cluster (uses `jose.createRemoteJWKSet` + `jose.jwtVerify`).
+2. **TokenReview API (`mode: token_review`)** — ideal for in-cluster deployments (delegates validation to `/apis/authentication.k8s.io/v1/tokenreviews`).
+
+## Enrolling a Cluster & Role
+
+```bash
+# 1. Register the Kubernetes cluster (server admin)
+nsec k8s cluster register prod \
+  --mode token_review \
+  --k8s-api https://kubernetes.default.svc
+
+# 2. Create a role scoped to namespaces, ServiceAccounts & an X25519 public JWK
+nsec k8s role create payments-api \
+  --cluster prod \
+  --env production \
+  --namespaces payments \
+  --service-accounts api-sa \
+  --public-key-file cluster.pub.jwk.json
+
+# 3. Wrap the Project Master Key locally and grant it to the role (project admin)
+nsec k8s grant payments-api
+```
+
+You can also pass `--generate-key-out cluster.priv.jwk.json` to `nsec k8s role create` to generate an X25519 keypair during initial cluster bootstrap. Store the private JWK in a Kubernetes Secret inside `nullsec-system`:
+
+```bash
+kubectl -n nullsec-system create secret generic nullsec-cluster-key \
+  --from-file=cluster.priv.jwk.json=./cluster.priv.jwk.json
+```

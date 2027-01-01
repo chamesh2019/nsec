@@ -1,21 +1,21 @@
 import fs from 'node:fs/promises';
-import path from 'node:path';
 import os from 'node:os';
-import { normalizeServerUrl } from './commands/url-helpers.js';
+import path from 'node:path';
 import {
   ApiClientError,
   AuthenticationError,
+  type EncryptedSecretsEnvelopeDTO,
   NotFoundError,
-  type EncryptedSecretsPayloadDTO,
-  type EncryptedProjectKeyDTO
+  type WrappedProjectKeyDTO
 } from '@nsec/core';
+import { normalizeServerUrl } from './commands/url-helpers.js';
 
 export interface CachedSecretsPayload {
   projectId: string;
   environment: string;
   serverUrl: string;
-  secretsPayload: EncryptedSecretsPayloadDTO;
-  encryptedProjectKey: EncryptedProjectKeyDTO;
+  secretsPayload: EncryptedSecretsEnvelopeDTO;
+  encryptedProjectKey: WrappedProjectKeyDTO;
   version: number;
   updatedAt: string;
   cachedAt: string;
@@ -23,28 +23,19 @@ export interface CachedSecretsPayload {
 
 export function sanitizeServerKey(serverUrl: string): string {
   const normalized = normalizeServerUrl(serverUrl);
-  return normalized
-    .replace(/^https?:\/\//i, '')
-    .replace(/[^a-zA-Z0-9_-]/g, '_')
-    .toLowerCase() || 'default_server';
+  return (
+    normalized
+      .replace(/^https?:\/\//i, '')
+      .replace(/[^a-zA-Z0-9_-]/g, '_')
+      .toLowerCase() || 'default_server'
+  );
 }
 
 export function isNetworkError(err: unknown): boolean {
   if (!err) return false;
-
-  // Never treat authentication or not found errors as network errors
-  if (err instanceof AuthenticationError || err instanceof NotFoundError) {
-    return false;
-  }
-
-  if (err instanceof ApiClientError) {
-    // If status is 0 or undefined, or message indicates network failure
-    return !err.statusCode || err.statusCode === 0;
-  }
-
-  if (err instanceof TypeError && /fetch failed/i.test(err.message)) {
-    return true;
-  }
+  if (err instanceof AuthenticationError || err instanceof NotFoundError) return false;
+  if (err instanceof ApiClientError) return !err.statusCode || err.statusCode === 0;
+  if (err instanceof TypeError && /fetch failed/i.test(err.message)) return true;
 
   const code = (err as any).code || (err as any).cause?.code;
   const networkCodes = [
@@ -57,19 +48,14 @@ export function isNetworkError(err: unknown): boolean {
     'UND_ERR_SOCKET',
     'ECONNRESET'
   ];
-
-  if (code && networkCodes.includes(code)) {
-    return true;
-  }
+  if (code && networkCodes.includes(code)) return true;
 
   const msg = (err as Error).message || '';
   if (/fetch failed|network|econnrefused|enotfound|timed out|socket hang up/i.test(msg)) {
-    // Make sure it's not a generic application error mentioning network
     if ((err as any).name === 'TypeError' || (err as any).name === 'FetchError' || code) {
       return true;
     }
   }
-
   return false;
 }
 
@@ -92,9 +78,7 @@ export class SecretsCache {
     try {
       const content = await fs.readFile(filePath, 'utf-8');
       const data = JSON.parse(content);
-      if (!data || typeof data !== 'object') {
-        return null;
-      }
+      if (!data || typeof data !== 'object') return null;
       return data as CachedSecretsPayload;
     } catch {
       return null;
@@ -109,7 +93,6 @@ export class SecretsCache {
   ): Promise<void> {
     const filePath = this.getCacheFilePath(serverUrl, projectId, environment);
     const dir = path.dirname(filePath);
-
     await fs.mkdir(dir, { recursive: true, mode: 0o700 });
 
     const fullPayload: CachedSecretsPayload = {
@@ -121,17 +104,14 @@ export class SecretsCache {
     };
 
     const tempFile = `${filePath}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
-    const data = JSON.stringify(fullPayload, null, 2);
-
-    await fs.writeFile(tempFile, data, { mode: 0o600, encoding: 'utf-8' });
+    await fs.writeFile(tempFile, JSON.stringify(fullPayload, null, 2), { mode: 0o600, encoding: 'utf-8' });
     if (process.platform !== 'win32') {
       try {
         await fs.chmod(tempFile, 0o600);
       } catch {
-        // ignore chmod errors on systems that do not support it
+        // ignore chmod errors
       }
     }
-
     await fs.rename(tempFile, filePath);
   }
 

@@ -1,0 +1,17 @@
+{{- if .Values.injector.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "nullsec.fullname" . }}-injector
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nullsec.labels" . | nindent 4 }}
+    app.kubernetes.io/component: injector
+spec:
+  ports:
+    - name: https
+      port: 443
+      targetPort: https
+  selector:
+    app.kubernetes.io/name: {{ include "nullsec.fullname" . }}-injector
+{{- end }}

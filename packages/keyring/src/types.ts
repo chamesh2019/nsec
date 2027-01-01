@@ -2,12 +2,13 @@ export type StorageMode = 'keyring' | 'file' | 'memory';
 
 export interface KeyringCredentials {
   keyId: string;
-  privateKey: string;
-  publicKey?: string;
-  email?: string;
-  serverUrl?: string;
-  token?: string;
-  createdAt?: string;
+  email: string;
+  serverUrl: string;
+  signingPublicKeyJwk: Record<string, unknown>;
+  signingPrivateKeyJwk: Record<string, unknown>;
+  encryptionPublicKeyJwk: Record<string, unknown>;
+  encryptionPrivateKeyJwk: Record<string, unknown>;
+  createdAt: string;
 }
 
 export interface KeyringStorage {
@@ -23,4 +24,5 @@ export interface KeyringManagerOptions {
   mode?: StorageMode;
   serviceName?: string;
   storagePath?: string;
+  passphrase?: string;
 }

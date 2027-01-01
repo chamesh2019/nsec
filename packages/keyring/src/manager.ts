@@ -1,8 +1,8 @@
-import type { KeyringManagerOptions, KeyringStorage } from './types.js';
-import { MemoryStorageProvider } from './providers/memory.js';
-import { FileStorageProvider } from './providers/file.js';
-import { OSKeyringProvider } from './providers/os.js';
 import { KeyringUnavailableError } from './errors.js';
+import { FileStorageProvider } from './providers/file.js';
+import { MemoryStorageProvider } from './providers/memory.js';
+import { OSKeyringProvider } from './providers/os.js';
+import type { KeyringManagerOptions, KeyringStorage } from './types.js';
 
 export async function createCredentialStore(options: KeyringManagerOptions = {}): Promise<KeyringStorage> {
   const mode = options.mode || 'keyring';
@@ -12,7 +12,10 @@ export async function createCredentialStore(options: KeyringManagerOptions = {})
   }
 
   if (mode === 'file') {
-    return new FileStorageProvider(options.storagePath);
+    return new FileStorageProvider({
+      storagePath: options.storagePath,
+      passphrase: options.passphrase
+    });
   }
 
   if (mode === 'keyring') {

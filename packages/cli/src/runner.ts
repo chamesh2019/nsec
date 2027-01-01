@@ -1,9 +1,6 @@
 import { spawn } from 'node:child_process';
 
-export function runCommandWithSecrets(
-  command: string[],
-  secrets: Record<string, string>
-): Promise<number> {
+export function runCommandWithSecrets(command: string[], secrets: Record<string, string>): Promise<number> {
   return new Promise((resolve, reject) => {
     if (!command || command.length === 0) {
       return reject(new Error('No command provided to execute.'));

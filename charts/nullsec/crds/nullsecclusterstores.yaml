@@ -1,0 +1,45 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: nullsecclusterstores.secrets.nullsec.io
+spec:
+  group: secrets.nullsec.io
+  scope: Cluster
+  names:
+    plural: nullsecclusterstores
+    singular: nullsecclusterstore
+    kind: NullSecClusterStore
+    shortNames:
+      - nscs
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required: [serverUrl, auth]
+              properties:
+                serverUrl:
+                  type: string
+                auth:
+                  type: object
+                  required: [roleName, privateKeySecretRef]
+                  properties:
+                    roleName:
+                      type: string
+                    serviceAccountTokenPath:
+                      type: string
+                    privateKeySecretRef:
+                      type: object
+                      required: [name, key]
+                      properties:
+                        name:
+                          type: string
+                        namespace:
+                          type: string
+                        key:
+                          type: string

@@ -1,30 +1,40 @@
 {
   "name": "@nsec/keyring",
-  "version": "0.2.0",
-  "description": "OS Keyring and secure credential storage for NullSec / ZVault",
-
-  "license": "MIT",
+  "version": "0.4.0",
+  "description": "OS Keyring and Argon2id-encrypted file credential storage for NullSec",
+  "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "files": [
-    "dist"
-  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
   "publishConfig": {
     "access": "public"
   },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chamesh2019/nsec.git",
+    "directory": "packages/keyring"
+  },
   "scripts": {
-    "build": "tsup src/index.ts --format esm,cjs --dts",
-    "dev": "tsup src/index.ts --format esm,cjs --dts --watch",
+    "build": "tsup src/index.ts --format esm --dts --clean --external @napi-rs/keyring",
+    "dev": "tsup src/index.ts --format esm --dts --watch --external @napi-rs/keyring",
+    "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test 'test/**/*.test.ts'",
     "clean": "rm -rf dist"
   },
+  "dependencies": {
+    "@napi-rs/keyring": "^1.3.0",
+    "@nsec/crypto": "workspace:*"
+  },
   "devDependencies": {
     "tsup": "^8.0.0",
-    "typescript": "^5.4.0"
-  },
-  "dependencies": {
-    "@napi-rs/keyring": "^1.3.0"
+    "typescript": "^5.6.0"
   }
 }

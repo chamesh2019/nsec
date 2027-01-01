@@ -1,16 +1,16 @@
-import { serve } from '@hono/node-server';
-import { createHonoServer } from './server.js';
-import type { Hono } from 'hono';
 import type { Server } from 'node:http';
+import { serve } from '@hono/node-server';
+import type { Hono } from 'hono';
+import { type DatabaseAdapter, MemoryDatabaseAdapter, SqliteDatabaseAdapter } from './db/index.js';
+import { createHonoServer } from './server.js';
 
-export * from './server.js';
+export * from './dashboard/dashboard.js';
+export * from './dashboard/html.js';
 export * from './db/index.js';
 export * from './middleware/index.js';
 export * from './routes/index.js';
-export * from './dashboard/dashboard.js';
-export * from './dashboard/html.js';
-
-export const SERVER_VERSION = '0.2.0';
+export * from './server.js';
+export * from './version.js';
 
 export function serveServer(
   app: Hono,
@@ -37,8 +37,6 @@ export function serveServer(
   });
 }
 
-import { SqliteDatabaseAdapter, MemoryDatabaseAdapter, type DatabaseAdapter } from './db/index.js';
-
 export async function startServer(
   options: { port?: number; host?: string; db?: DatabaseAdapter } = {}
 ): Promise<Server> {
@@ -48,11 +46,7 @@ export async function startServer(
   let db = options.db;
   if (!db) {
     const dbPath = process.env.DATABASE_PATH || process.env.SQLITE_PATH;
-    if (dbPath) {
-      db = new SqliteDatabaseAdapter(dbPath);
-    } else {
-      db = new MemoryDatabaseAdapter();
-    }
+    db = dbPath ? new SqliteDatabaseAdapter(dbPath) : new MemoryDatabaseAdapter();
   }
 
   const app = createHonoServer({ db });
@@ -61,8 +55,6 @@ export async function startServer(
   return server;
 }
 
-
-// If invoked directly from node/tsx
 if (import.meta.url === `file://${process.argv[1]}`) {
   startServer().catch((err) => {
     console.error('Failed to start server:', err);

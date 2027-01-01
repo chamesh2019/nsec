@@ -1,0 +1,7 @@
+{
+  "project": "my-local-app",
+  "defaultEnvironment": "development",
+  "serverUrl": "http://localhost:4000",
+  "environments": ["development", "staging", "production"],
+  "storage": "keyring"
+}

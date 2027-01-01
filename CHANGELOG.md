@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.4.0] - 2026-12-31
+
+### Added
+- **Open-Source Foundation & Governance**:
+  - Adopted **Apache-2.0** license (`LICENSE`, `NOTICE`), `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CONTRIBUTING.md`, `AGENTS.md`, Biome (`biome.json`), Changesets (`.changeset/config.json`), Dependabot, PR/Issue templates, and CI/CodeQL/Release workflows.
+  - Added vendor-neutral `deploy/docker` (multi-target `server`, `agent`, `k8s-injector`, `k8s-operator`) and `deploy/cloudflare` (`cf` CLI + `cloudflare.config.ts`) templates, `examples/`, and the static-exportable Nextra documentation portal in `docs/` (`@nsec/docs`).
+- **Native Zero-Knowledge Kubernetes Support**:
+  - `@nsec/server` Kubernetes Auth Engine (`/api/v1/k8s/clusters`, `/api/v1/projects/:id/k8s-roles`, `/api/v1/auth/k8s/secrets`) supporting **OIDC JWKS** and **TokenReview**, plus `/readyz`.
+  - `@nsec/agent`: Lightweight init/sidecar daemon (zero `@kubernetes/client-node` dependency) generating ephemeral in-memory X25519 keys and atomically rendering `files`, `dotenv`, `json`, or `template` to `tmpfs`.
+  - `@nsec/k8s-injector`: MutatingAdmissionWebhook + ephemeral X25519 re-wrap broker (RAM-backed `emptyDir: { medium: Memory }`, hardened `securityContext`, TLS support).
+  - `@nsec/k8s-operator`: CRD controller reconciling `NullSecClusterStore`, `NullSecStore`, and `NullSecSecret` (`secrets.nullsec.io/v1alpha1`) to native Kubernetes `Secret` objects with drift healing and `ownerReferences`.
+  - `charts/nullsec`: Production Helm chart with CRDs, RBAC, optional cert-manager TLS, NetworkPolicy, and PDB.
+  - `nsec k8s` CLI management commands (pure REST; zero `@kubernetes/client-node` in `@nsec/cli`).
+- **Programmatic SDK & Split-Key CI/CD Tokens**:
+  - Implemented full `@nsec/sdk` (`NullSec`: `getSecret`, `getAllSecrets`, `injectEnv`, `watch`).
+  - Implemented Zero-Knowledge split-key service tokens (`nst_<id>_<authSecret>.<wrapKey>`) in `nsec token create`, `nsec run`, and `@nsec/server`.
+- **Argon2id Headless Keyring**:
+  - Added optional passphrase encryption (`NSEC_KEYRING_PASSPHRASE`) using Argon2id + XSalsa20-Poly1305 in `@nsec/keyring` `FileStorageProvider`.
+
+### Changed (Breaking)
+- **Zero Custom Cryptography**: Rewrote `@nsec/crypto` exclusively on **`jose`** (RFC 7515/7516/7517/7519/7638 JWK/JWE/JWS/JWT/OIDC), **`libsodium-wrappers-sumo`** (Argon2id, BLAKE2b, XSalsa20-Poly1305, CSPRNG, `memcmp`), and **`nanoid`**. Removed all direct `node:crypto` and `crypto.subtle` calls across the monorepo.
+- Migrated request authentication to HTTP-bound `Authorization: NSec-JWS <jwt>` with `jti` replay protection persisted in `DatabaseAdapter`.
+- Unified branding on **NullSec** (`@nsec/*`, `nsec` / `nullsec`), pure ESM (`node >= 22.5.0`), default server URL `http://localhost:4000`, removing legacy `zVault` aliases and hardcoded personal URLs.
+
+### Fixed
+- Enforced strict project-level RBAC (`admin`, `developer`, `viewer`) and environment scoping across all project, secret, member, token, and K8s role routes.
+- Required authentication on `GET /api/v1/users/:idOrEmail`.
+- Fixed slug/name project lookup (`id OR name`) in `SqliteDatabaseAdapter` and `MemoryDatabaseAdapter`.
+- Fixed `MemoryDatabaseAdapter.saveSecrets` overwriting other principals' wrapped project keys.
+- Replaced in-memory session/nonce maps with persistent `DatabaseAdapter` tables (`sessions`, `used_nonces`).
+
+---
+
 ## [0.3.0] - 2026-08-28
 
 ### Added
