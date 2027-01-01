@@ -1,7 +1,7 @@
-import { loadConfig, NullSecApiClient, type UserDTO, type InviteTokenDTO } from '@nsec/core';
-import { createCredentialStore, type StorageMode, type KeyringStorage } from '@nsec/keyring';
+import { type InviteTokenDTO, loadConfig, NullSecApiClient, type UserDTO } from '@nsec/core';
+import { createCredentialStore, type KeyringStorage, type StorageMode } from '@nsec/keyring';
+import { DEFAULT_SERVER_URL, getRequiredCredentials } from './auth-helper.js';
 import { normalizeServerUrl } from './url-helpers.js';
-import { getRequiredCredentials } from './auth-helper.js';
 
 export interface AdminCommandOptions {
   serverUrl?: string;
@@ -10,7 +10,9 @@ export interface AdminCommandOptions {
   cwd?: string;
 }
 
-async function getAdminClient(options: AdminCommandOptions = {}): Promise<{ client: NullSecApiClient; serverUrl: string }> {
+async function getAdminClient(
+  options: AdminCommandOptions = {}
+): Promise<{ client: NullSecApiClient; serverUrl: string }> {
   const cwd = options.cwd || process.cwd();
   let serverUrl = options.serverUrl;
   let storageMode = options.storage || 'keyring';
@@ -20,7 +22,7 @@ async function getAdminClient(options: AdminCommandOptions = {}): Promise<{ clie
     serverUrl = serverUrl || config.serverUrl;
     storageMode = options.storage || config.storage || 'keyring';
   } catch {
-    serverUrl = serverUrl || 'https://nsec.chames.dev';
+    serverUrl = serverUrl || DEFAULT_SERVER_URL;
   }
 
   const normServerUrl = normalizeServerUrl(serverUrl);
@@ -30,8 +32,8 @@ async function getAdminClient(options: AdminCommandOptions = {}): Promise<{ clie
   const client = new NullSecApiClient({
     serverUrl: normServerUrl,
     signingKeys: {
-      privateKey: creds.token || creds.privateKey,
-      publicKey: creds.publicKey || ''
+      privateKeyJwk: creds.signingPrivateKeyJwk,
+      publicKeyJwk: creds.signingPublicKeyJwk
     }
   });
 
@@ -43,19 +45,13 @@ export async function executeListUsers(options: AdminCommandOptions = {}): Promi
   return client.listUsers();
 }
 
-export async function executePromoteUser(
-  emailOrId: string,
-  options: AdminCommandOptions = {}
-): Promise<UserDTO> {
+export async function executePromoteUser(emailOrId: string, options: AdminCommandOptions = {}): Promise<UserDTO> {
   const { client } = await getAdminClient(options);
   const user = await client.getUser(emailOrId);
   return client.updateUserRole(user.id, 'admin');
 }
 
-export async function executeDemoteUser(
-  emailOrId: string,
-  options: AdminCommandOptions = {}
-): Promise<UserDTO> {
+export async function executeDemoteUser(emailOrId: string, options: AdminCommandOptions = {}): Promise<UserDTO> {
   const { client } = await getAdminClient(options);
   const user = await client.getUser(emailOrId);
   return client.updateUserRole(user.id, 'member');

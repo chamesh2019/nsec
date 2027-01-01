@@ -1,0 +1,16 @@
+{
+  "name": "@nsec/deploy-docker",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Docker & Docker Compose deployment for NullSec Server, Agent, Injector, and Operator",
+  "license": "Apache-2.0",
+  "scripts": {
+    "docker:build:server": "docker build --target server -f Dockerfile -t nsec-server:0.4.0 ../..",
+    "docker:build:agent": "docker build --target agent -f Dockerfile -t nsec-agent:0.4.0 ../..",
+    "docker:build:injector": "docker build --target k8s-injector -f Dockerfile -t nsec-k8s-injector:0.4.0 ../..",
+    "docker:build:operator": "docker build --target k8s-operator -f Dockerfile -t nsec-k8s-operator:0.4.0 ../..",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f"
+  }
+}

@@ -1,86 +1,54 @@
-import crypto from 'node:crypto';
-import type { UserDTO } from '@nsec/core';
+import { blake2bHashHex, randomUrlSafeToken } from '@nsec/crypto';
+import type { DatabaseAdapter, StoredSessionRecord } from '../db/types.js';
 
-export interface StoredSession {
-  token: string;
-  user: UserDTO;
-  createdAt: number;
-  expiresAt: number;
+export const SESSION_COOKIE_NAME = 'nsec_session';
+export const SESSION_TOKEN_PREFIX = 'ns_sess_';
+
+export async function createPersistentSession(
+  db: DatabaseAdapter,
+  userId: string,
+  ttlMs = 2 * 60 * 60 * 1000
+): Promise<{ token: string; record: StoredSessionRecord }> {
+  const random = await randomUrlSafeToken(32);
+  const token = `${SESSION_TOKEN_PREFIX}${random}`;
+  const tokenHash = await blake2bHashHex(token);
+  const now = Date.now();
+  const record: StoredSessionRecord = {
+    tokenHash,
+    userId,
+    createdAt: now,
+    expiresAt: now + ttlMs
+  };
+  await db.saveSession(record);
+  return { token, record };
 }
 
-export class SessionStore {
-  private readonly sessions = new Map<string, StoredSession>();
-  private readonly usedNonces = new Map<string, number>(); // nonce -> timestamp
-
-  createSession(user: UserDTO, ttlMs = 2 * 60 * 60 * 1000): StoredSession {
-    this.cleanExpired();
-    const token = `ns_sess_${crypto.randomBytes(32).toString('hex')}`;
-    const now = Date.now();
-    const session: StoredSession = {
-      token,
-      user,
-      createdAt: now,
-      expiresAt: now + ttlMs
-    };
-    this.sessions.set(token, session);
-    return session;
-  }
-
-  getSession(token: string): StoredSession | null {
-    this.cleanExpired();
-    const session = this.sessions.get(token);
-    if (!session) return null;
-    if (session.expiresAt < Date.now()) {
-      this.sessions.delete(token);
-      return null;
-    }
-    return session;
-  }
-
-  deleteSession(token: string): boolean {
-    return this.sessions.delete(token);
-  }
-
-  isNonceUsed(nonce: string): boolean {
-    this.cleanExpired();
-    return this.usedNonces.has(nonce);
-  }
-
-  markNonceUsed(nonce: string): void {
-    this.usedNonces.set(nonce, Date.now());
-  }
-
-  private cleanExpired(): void {
-    const now = Date.now();
-    for (const [token, s] of this.sessions.entries()) {
-      if (s.expiresAt < now) {
-        this.sessions.delete(token);
-      }
-    }
-    // Clean nonces older than 2 minutes
-    for (const [nonce, ts] of this.usedNonces.entries()) {
-      if (now - ts > 120000) {
-        this.usedNonces.delete(nonce);
-      }
-    }
-  }
+export async function getPersistentSession(db: DatabaseAdapter, token: string): Promise<StoredSessionRecord | null> {
+  const tokenHash = await blake2bHashHex(token);
+  return db.getSession(tokenHash);
 }
 
-export const globalSessionStore = new SessionStore();
+export async function deletePersistentSession(db: DatabaseAdapter, token: string): Promise<boolean> {
+  const tokenHash = await blake2bHashHex(token);
+  return db.deleteSession(tokenHash);
+}
 
 export function extractSessionToken(headers: Record<string, string | string[] | undefined>): string | null {
-  // 1. Check Cookie header
-  const cookieHeader = Array.isArray(headers['cookie']) ? headers['cookie'].join(';') : headers['cookie'];
+  const getHeader = (name: string): string | undefined => {
+    const val = headers[name.toLowerCase()];
+    return Array.isArray(val) ? val[0] : val;
+  };
+
+  const cookieHeader = getHeader('cookie');
   if (cookieHeader) {
     const match = cookieHeader.match(/(?:^|;\s*)nsec_session=([^;]+)/);
-    if (match && match[1]) {
+    if (match?.[1]) {
       return decodeURIComponent(match[1]);
     }
   }
 
-  // 2. Check Authorization Bearer header
-  const authHeader = Array.isArray(headers['authorization']) ? headers['authorization'][0] : headers['authorization'];
-  if (authHeader && authHeader.startsWith('Bearer ns_sess_')) {
+  const authHeader = getHeader('authorization');
+  if (authHeader?.startsWith(`Bearer ${SESSION_TOKEN_PREFIX}`)) {
     return authHeader.slice('Bearer '.length).trim();
   }
 

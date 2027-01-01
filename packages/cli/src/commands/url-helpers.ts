@@ -2,16 +2,24 @@
  * Helper functions to normalize server URLs and manage server-scoped keyring account keys.
  */
 
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) {
+    end -= 1;
+  }
+  return end === value.length ? value : value.slice(0, end);
+}
+
 export function normalizeServerUrl(url: string): string {
   if (!url) return '';
   try {
     const parsed = new URL(url);
     const protocol = parsed.protocol.toLowerCase();
     const host = parsed.host.toLowerCase();
-    const pathname = (parsed.pathname === '/' ? '' : parsed.pathname).replace(/\/+$/, '');
+    const pathname = parsed.pathname === '/' ? '' : stripTrailingSlashes(parsed.pathname);
     return `${protocol}//${host}${pathname}`;
   } catch {
-    return url.trim().replace(/\/+$/, '');
+    return stripTrailingSlashes(url.trim());
   }
 }
 

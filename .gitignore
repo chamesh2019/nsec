@@ -2,10 +2,15 @@ node_modules
 dist
 .turbo
 .next
+out
 *.log
+.nullsec
+.nsec
 .zvault
 .env
 .env.local
 .wrangler
-apps/server-cloudflare/
-docs
+.cloudflare
+next-env.d.ts
+*.tsbuildinfo
+coverage

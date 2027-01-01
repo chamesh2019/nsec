@@ -1,0 +1,28 @@
+# NullSec Documentation
+
+**NullSec** (`@nsec/*`) is an Apache-2.0 **Zero-Knowledge Secret Vault** built for:
+
+1. **Developer PCs (zero Kubernetes required)**: Runtime process injection (`nsec run -- npm run dev`) directly into `process.env` using your OS Keyring — zero `.env` files on disk.
+2. **CI/CD Pipelines & Non-K8s Servers**: Zero-Knowledge split-key service tokens (`nst_<id>_<authSecret>.<wrapKey>`) and the programmatic `@nsec/sdk` runtime SDK.
+3. **Native Kubernetes**: HashiCorp Vault-style MutatingAdmissionWebhook Agent Injector (RAM-backed `tmpfs` volumes) and `NullSecSecret` CRD Operator with a production Helm chart.
+
+## Core Guarantees
+
+- **Zero Custom Cryptography**: All cryptographic operations live in `@nsec/crypto` and delegate solely to **`jose`** (IETF JWK/JWE/JWS/JWT/OIDC JWKS), **`libsodium-wrappers-sumo`** (Argon2id, BLAKE2b-256, XSalsa20-Poly1305, CSPRNG, `memcmp`), and **`nanoid`**.
+- **Strict Zero-Knowledge Server Boundary**: `@nsec/server` never receives plaintext secrets, unwrapped Project Master Keys, or private keys — for humans, CI/CD tokens, or Kubernetes workloads.
+- **Lightweight Developer Workflows**: `@kubernetes/client-node` is strictly scoped to `@nsec/k8s-injector` and `@nsec/k8s-operator`. `@nsec/cli`, `@nsec/sdk`, `@nsec/core`, `@nsec/crypto`, `@nsec/keyring`, and `@nsec/agent` have **zero** Kubernetes client dependencies.
+
+## Monorepo Packages
+
+| Package | Purpose |
+| :--- | :--- |
+| `@nsec/crypto` | Thin policy layer over `jose`, `libsodium-wrappers-sumo`, and `nanoid` |
+| `@nsec/core` | Zod JWK/JWE/JWS schemas, Kubernetes DTOs, config loader, and `NSec-JWS` API client |
+| `@nsec/keyring` | Native OS Keyring (`@napi-rs/keyring`) and Argon2id-encrypted file credential store |
+| `@nsec/sdk` | Programmatic Node.js runtime SDK (`NullSec`: `getSecret`, `getAllSecrets`, `injectEnv`, `watch`) |
+| `@nsec/server` | Hono REST API, RBAC, persistent sessions/nonces, K8s Auth Engine, and Web Admin Dashboard |
+| `@nsec/cli` | Lightweight `nsec` CLI for local process injection, team sharing, tokens, and K8s admin |
+| `@nsec/agent` | Lightweight init/sidecar daemon rendering secrets atomically to `tmpfs` |
+| `@nsec/k8s-injector` | MutatingAdmissionWebhook + ephemeral X25519 key re-wrap broker |
+| `@nsec/k8s-operator` | CRD controller reconciling `NullSecSecret` objects to native Kubernetes `Secret`s |
+| `@nsec/docs` | This static-exportable Nextra documentation site (`docs/`) |

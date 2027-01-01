@@ -1,7 +1,7 @@
 import { loadConfig, NullSecApiClient, type ServerUserRole } from '@nsec/core';
-import { createCredentialStore, type StorageMode, type KeyringStorage } from '@nsec/keyring';
+import { createCredentialStore, type KeyringStorage, type StorageMode } from '@nsec/keyring';
+import { DEFAULT_SERVER_URL, getRequiredCredentials } from './auth-helper.js';
 import { normalizeServerUrl } from './url-helpers.js';
-import { getRequiredCredentials } from './auth-helper.js';
 
 export interface InviteCommandOptions {
   role?: ServerUserRole;
@@ -22,10 +22,7 @@ export interface InviteResult {
   expiresAt?: string;
 }
 
-export async function executeInvite(
-  email: string,
-  options: InviteCommandOptions = {}
-): Promise<InviteResult> {
+export async function executeInvite(email: string, options: InviteCommandOptions = {}): Promise<InviteResult> {
   const cwd = options.cwd || process.cwd();
   let serverUrl = options.serverUrl;
   let storageMode = options.storage || 'keyring';
@@ -35,7 +32,7 @@ export async function executeInvite(
     serverUrl = serverUrl || config.serverUrl;
     storageMode = options.storage || config.storage || 'keyring';
   } catch {
-    serverUrl = serverUrl || 'https://nsec.chames.dev';
+    serverUrl = serverUrl || DEFAULT_SERVER_URL;
   }
 
   const normServerUrl = normalizeServerUrl(serverUrl);
@@ -45,8 +42,8 @@ export async function executeInvite(
   const client = new NullSecApiClient({
     serverUrl: normServerUrl,
     signingKeys: {
-      privateKey: creds.token || creds.privateKey,
-      publicKey: creds.publicKey || ''
+      privateKeyJwk: creds.signingPrivateKeyJwk,
+      publicKeyJwk: creds.signingPublicKeyJwk
     }
   });
 
@@ -58,12 +55,7 @@ export async function executeInvite(
   }
 
   const role: ServerUserRole = options.role || 'member';
-  const invite = await client.createInvite({
-    email,
-    role,
-    expiresAt
-  });
-
+  const invite = await client.createInvite({ email, role, expiresAt });
   const rawToken = invite.token || '';
   const registrationCommand = `nsec register ${email} --token ${rawToken} --server ${normServerUrl}`;
 

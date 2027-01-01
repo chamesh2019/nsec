@@ -1,11 +1,17 @@
 import { z } from 'zod';
 
+export const JwkSchema = z
+  .record(z.string(), z.unknown())
+  .refine((k) => typeof k.kty === 'string' && k.kty.length > 0, 'Valid JWK with "kty" field is required');
+
+export const PublicJwkSchema = JwkSchema.refine((k) => !('d' in k) || k.d === undefined, 'Private JWK not allowed');
+
 export const ServerUserRoleSchema = z.enum(['admin', 'member']);
 export type ServerUserRole = z.infer<typeof ServerUserRoleSchema>;
 
 export const UserPublicKeysSchema = z.object({
-  signingKey: z.string().min(1),     // Ed25519 public key PEM
-  encryptionKey: z.string().min(1)   // RSA-4096 public key PEM
+  signingKeyJwk: PublicJwkSchema,
+  encryptionKeyJwk: PublicJwkSchema
 });
 
 export const UserSchema = z.object({
@@ -19,7 +25,7 @@ export const UserSchema = z.object({
 export const RegisterUserInputSchema = z.object({
   email: z.string().email(),
   publicKeys: UserPublicKeysSchema,
-  token: z.string().optional() // invite token or bootstrap token
+  token: z.string().optional()
 });
 
 export const RotateKeysInputSchema = z.object({
@@ -30,7 +36,7 @@ export const InviteTokenSchema = z.object({
   id: z.string(),
   email: z.string().email(),
   role: ServerUserRoleSchema.default('member'),
-  token: z.string().optional(), // returned on creation
+  token: z.string().optional(),
   invitedBy: z.string(),
   expiresAt: z.string().optional(),
   createdAt: z.string()
@@ -53,4 +59,3 @@ export type RotateKeysInputDTO = z.infer<typeof RotateKeysInputSchema>;
 export type InviteTokenDTO = z.infer<typeof InviteTokenSchema>;
 export type CreateInviteInputDTO = z.infer<typeof CreateInviteInputSchema>;
 export type UpdateUserRoleInputDTO = z.infer<typeof UpdateUserRoleInputSchema>;
-

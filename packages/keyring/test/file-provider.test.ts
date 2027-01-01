@@ -1,8 +1,9 @@
-import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import path from 'node:path';
 import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { isPassphraseEncryptedBundle } from '@nsec/crypto';
 import { FileStorageProvider } from '../src/providers/file.js';
 import type { KeyringCredentials } from '../src/types.js';
 
@@ -13,61 +14,67 @@ describe('FileStorageProvider', () => {
 
   const sampleCreds: KeyringCredentials = {
     keyId: 'key_file_test',
-    privateKey: 'file_sk_secret_123',
-    publicKey: 'file_pk_secret_123',
-    serverUrl: 'https://api.zvault.dev'
+    email: 'alice@example.com',
+    serverUrl: 'http://localhost:4000',
+    signingPublicKeyJwk: { kty: 'OKP', crv: 'Ed25519', x: 'pub_sig' },
+    signingPrivateKeyJwk: { kty: 'OKP', crv: 'Ed25519', x: 'pub_sig', d: 'priv_sig' },
+    encryptionPublicKeyJwk: { kty: 'OKP', crv: 'X25519', x: 'pub_enc' },
+    encryptionPrivateKeyJwk: { kty: 'OKP', crv: 'X25519', x: 'pub_enc', d: 'priv_enc' },
+    createdAt: '2026-12-31T00:00:00.000Z'
   };
 
   beforeEach(async () => {
-    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'zvault-file-test-'));
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'nullsec-file-test-'));
     filePath = path.join(tempDir, 'credentials.json');
-    provider = new FileStorageProvider(filePath);
+    provider = new FileStorageProvider({ storagePath: filePath });
   });
 
   afterEach(async () => {
     await fs.rm(tempDir, { recursive: true, force: true });
+    delete process.env.NSEC_KEYRING_PASSPHRASE;
   });
 
   it('saves credentials with 0o600 permissions on POSIX', async () => {
-    await provider.saveCredentials('my_project', sampleCreds);
-    const retrieved = await provider.getCredentials('my_project');
+    await provider.saveCredentials('srv_1', sampleCreds);
+    const retrieved = await provider.getCredentials('srv_1');
     assert.deepEqual(retrieved, sampleCreds);
 
     if (process.platform !== 'win32') {
       const stats = await fs.stat(filePath);
-      const mode = stats.mode & 0o777;
-      assert.equal(mode, 0o600, 'File must have 0o600 permissions');
+      assert.equal(stats.mode & 0o777, 0o600);
     }
   });
 
-  it('saves multiple accounts in the same file', async () => {
-    const creds2: KeyringCredentials = {
-      keyId: 'key_2',
-      privateKey: 'sk_2'
-    };
-    await provider.saveCredentials('proj_1', sampleCreds);
-    await provider.saveCredentials('proj_2', creds2);
+  it('encrypts credentials at rest with Argon2id when passphrase is provided', async () => {
+    const encryptedProvider = new FileStorageProvider({ storagePath: filePath, passphrase: 'my-strong-passphrase' });
+    await encryptedProvider.saveCredentials('srv_enc', sampleCreds);
 
-    assert.deepEqual(await provider.getCredentials('proj_1'), sampleCreds);
-    assert.deepEqual(await provider.getCredentials('proj_2'), creds2);
+    const raw = await fs.readFile(filePath, 'utf-8');
+    assert.equal(isPassphraseEncryptedBundle(raw), true);
+    assert.ok(!raw.includes('priv_sig'));
+    assert.ok(!raw.includes('alice@example.com'));
+
+    const unlocked = await encryptedProvider.getCredentials('srv_enc');
+    assert.deepEqual(unlocked, sampleCreds);
+
+    const wrongPass = new FileStorageProvider({ storagePath: filePath, passphrase: 'wrong' });
+    await assert.rejects(() => wrongPass.getCredentials('srv_enc'), /Decryption failed/);
+
+    const noPass = new FileStorageProvider({ storagePath: filePath });
+    await assert.rejects(() => noPass.getCredentials('srv_enc'), /NSEC_KEYRING_PASSPHRASE/);
   });
 
-  it('deletes specific account without affecting others', async () => {
-    const creds2: KeyringCredentials = {
-      keyId: 'key_2',
-      privateKey: 'sk_2'
-    };
-    await provider.saveCredentials('proj_1', sampleCreds);
-    await provider.saveCredentials('proj_2', creds2);
+  it('saves and deletes multiple accounts cleanly', async () => {
+    const creds2: KeyringCredentials = { ...sampleCreds, keyId: 'key_2', email: 'bob@example.com' };
+    await provider.saveCredentials('acc_1', sampleCreds);
+    await provider.saveCredentials('acc_2', creds2);
 
-    const deleted = await provider.deleteCredentials('proj_1');
-    assert.equal(deleted, true);
-    assert.equal(await provider.getCredentials('proj_1'), null);
-    assert.deepEqual(await provider.getCredentials('proj_2'), creds2);
+    assert.equal(await provider.deleteCredentials('acc_1'), true);
+    assert.equal(await provider.getCredentials('acc_1'), null);
+    assert.deepEqual(await provider.getCredentials('acc_2'), creds2);
   });
 
   it('returns null when file does not exist yet', async () => {
-    const retrieved = await provider.getCredentials('non_existent');
-    assert.equal(retrieved, null);
+    assert.equal(await provider.getCredentials('missing'), null);
   });
 });

@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lint, Typecheck, Build & Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check zero custom crypto invariant
+        run: |
+          if grep -rnE "node:crypto|crypto\.subtle" \
+            --include="*.ts" --include="*.tsx" --include="*.js" --include="*.mjs" --include="*.cjs" --include="*.mts" --include="*.cts" \
+            --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=.next --exclude-dir=out --exclude-dir=.cloudflare \
+            packages/ deploy/ docs/; then
+            echo "ERROR: Direct node:crypto or crypto.subtle usage detected!"
+            exit 1
+          fi
+
+      - name: Check zero K8s client bloat in developer packages
+        run: |
+          for pkg in crypto core keyring sdk cli agent; do
+            if grep -q "@kubernetes/client-node" "packages/${pkg}/package.json"; then
+              echo "ERROR: @kubernetes/client-node is forbidden in packages/${pkg}"
+              exit 1
+            fi
+          done
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Build
+        run: pnpm build
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+  helm:
+    name: Helm Lint & Template
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Lint NullSec Helm Chart
+        run: helm lint charts/nullsec
+      - name: Render templates with cert-manager enabled
+        run: helm template nullsec charts/nullsec --set injector.certManager.enabled=true > /dev/null

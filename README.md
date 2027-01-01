@@ -1,18 +1,17 @@
-# NullSec (zVault)
+# NullSec
 
 <div align="center">
 
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/Node-%3E%3D22.5.0-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-9.0.0-orange?logo=pnpm&logoColor=white)](https://pnpm.io/)
-[![Turborepo](https://img.shields.io/badge/Turborepo-cached-000000?logo=turborepo&logoColor=white)](https://turbo.build/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.4-blue?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Kubernetes](https://img.shields.io/badge/Kubernetes-Webhook%20%2B%20Operator%20%2B%20Helm-326CE5?logo=kubernetes&logoColor=white)](charts/nullsec)
 [![Hono](https://img.shields.io/badge/Server-Hono%204-E36002?logo=hono&logoColor=white)](https://hono.dev/)
-[![Docker](https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?logo=docker&logoColor=white)](apps/server-docker)
-[![Cloudflare](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-F38020?logo=cloudflare&logoColor=white)](apps/server-cloudflare)
+[![Docker](https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?logo=docker&logoColor=white)](deploy/docker)
 
-**Zero-Knowledge Secret Vault, Web Admin Dashboard & Runtime Process Injector for Modern Engineering Teams & CI/CD**
+**Apache-2.0 Zero-Knowledge Secret Vault for Developer PCs, CI/CD Pipelines & Native Kubernetes**
 
-[Quickstart](#quickstart) • [Key Features](#key-features) • [Web Admin Dashboard](#web-administration-dashboard) • [CLI Cheatsheet](#cli-command-reference) • [Deployments](#self-hosted-deployments) • [Security Model](#security--cryptography-architecture) • [Packages](#monorepo-packages)
+[Developer Quickstart](#developer-pc-quickstart) • [CI/CD & SDK](#cicd-split-tokens--sdk) • [Native Kubernetes](#native-kubernetes-support) • [Security Architecture](#zero-custom-crypto-architecture) • [Self-Hosting](#self-hosted-deployments) • [Packages](#monorepo-packages)
 
 </div>
 
@@ -20,264 +19,182 @@
 
 ## Overview
 
-**NullSec** (zVault) is a zero-knowledge secret management platform engineered for exceptional developer experience, strict cryptographic security, and frictionless execution.
+**NullSec** (`@nsec/*`) is an open-source, strictly **Zero-Knowledge** secret management platform built with **zero custom cryptography**. Every cryptographic primitive is delegated to audited libraries: **`jose`** (IETF JWK/JWE/JWS/JWT/OIDC JWKS) and **`libsodium-wrappers-sumo`** (Argon2id, BLAKE2b, XSalsa20-Poly1305, CSPRNG, `memcmp`).
 
-Unlike traditional secret managers that require storing secrets in plaintext `.env` files or hardcoding vendor SDKs throughout your codebase, NullSec operates on a **zero production dependency** model:
-- Decrypts project secrets in **client memory** using your local cryptographic keys.
-- Directly injects decrypted secrets into the spawned process's `process.env`.
-- Stores user keys securely in your **OS Keyring** (macOS Keychain, Linux Secret Service, Windows Credential Manager).
-- Serves a **Zero-Knowledge Web Admin Dashboard** using local cryptographic signature login handoff.
-- The server stores only encrypted ciphertext blobs and envelope keys; **the server never sees plaintext secrets or private keys.**
-
----
-
-## Key Features
-
-- 🔒 **2-Tier Zero-Knowledge Envelope Encryption**: Secrets are encrypted symmetrically using `AES-256-GCM` with a unique Project Master Key ($PK$), which in turn is encrypted individually for each member using asymmetric `RSA-OAEP-4096` / `Ed25519` keypairs.
-- 🚀 **Zero Production Dependencies (`nsec run`)**: Execute any application command (`npx nsec run -- npm run dev`) with secrets securely populated into `process.env` at runtime. No `.env` files on disk.
-- 💻 **Web Admin Dashboard (`nsec dashboard`)**: Manage server users, roles, and single-use invite tokens through a dark glassmorphic web UI with zero-knowledge cryptographic signature login.
-- 🔑 **Native OS Keyring Storage**: User private keys and identities reside in macOS Keychain, Linux Secret Service / Keyutils, or Windows Credential Manager, with permission-locked (`0o600`) file fallback for headless environments.
-- 🎫 **Single-Use Invite Tokens & Key Rotation**: Control server registration via signed invite tokens (`ns_inv_...`) and rotate keys cryptographically (`nsec rotate-keys`) without identity overwrite risks.
-- ⚡ **Offline Secrets Caching**: Robust fallback caching engine for `nsec run` that keeps applications running seamlessly even when the server is offline or unreachable.
-- 🐳 **1-Click Self-Hosted Deployments**: Unified **Hono** engine with built-in **SQLite** (`node:sqlite`) for Docker Compose, plus native edge support for **Cloudflare Workers + D1**.
-- 🤖 **CI/CD Service Tokens**: Generate scoped service tokens (`zv_st_...`) for automated deployment pipelines and runner environments without human keyrings.
-- 📦 **Programmatic SDK**: Optional `@nsec/sdk` for dynamic runtime secret resolution and rotation hooks in Node.js applications.
+NullSec runs seamlessly everywhere:
+- **Developer PCs (zero K8s required)**: Unwrap secrets in client memory using your OS Keyring and inject variables directly into any child process (`nsec run -- npm run dev`). Zero `.env` files on disk, zero `@kubernetes/client-node` bloat in `@nsec/cli` or `@nsec/sdk`.
+- **Headless Dev / SSH / WSL**: Encrypt local file keyrings at rest with **Argon2id + XSalsa20-Poly1305** via `NSEC_KEYRING_PASSPHRASE`.
+- **CI/CD & Docker**: Authenticate with **Zero-Knowledge split-key service tokens** (`nst_<id>_<authSecret>.<wrapKey>`) where only `blake2b(authBearer)` is stored on the server.
+- **Native Kubernetes**: HashiCorp Vault-grade **MutatingAdmissionWebhook Agent Injector** (RAM-backed `tmpfs` volumes, ephemeral per-pod X25519 re-wrapping) AND **CRD Operator** (`NullSecSecret` → native Kubernetes `Secret` sync with drift healing), packaged in a production **Helm chart** (`charts/nullsec`).
 
 ---
 
-## Quickstart
-
-### 1. Register Local Identity
-
-Generate your Ed25519 signing keypair and RSA-4096 encryption keypair, securely store them in your OS Keyring, and register on the server:
+## Developer PC Quickstart
 
 ```bash
-# First registered user automatically becomes the Server Administrator
-npx nsec register alice@example.com --server http://localhost:4000
+# 1. Register identity in your OS Keyring (first user becomes server admin)
+nsec register alice@example.com --server http://localhost:4000
 
-# Subsequent users register with an invite token issued by an admin
-npx nsec register bob@example.com --token ns_inv_xxx --server http://localhost:4000
+# 2. Initialize project in your repository root
+nsec init -p my-app --server http://localhost:4000
+
+# 3. Store encrypted secrets
+nsec set DATABASE_URL "postgres://localhost:5432/mydb"
+nsec set STRIPE_SECRET_KEY "sk_test_..."
+
+# 4. Run any app with secrets injected straight into process.env
+nsec run -- npm run dev
+
+# 5. Offline resilience (uses locally cached JWE ciphertext)
+nsec run --offline -- npm run dev
 ```
 
-### 2. Initialize a Project
+Other developer commands:
+- `nsec migrate .env.local` — import `.env` entries and redact values in place.
+- `nsec member add bob@example.com --role developer --environments development,staging` — wrap the Project Master Key to a teammate's X25519 public JWK.
+- `nsec rotate-keys` — rotate your Ed25519/X25519 JWK bundle.
+- `nsec dashboard` — open the Web Admin Dashboard using a single-use `#auth=<jwt>` ticket.
 
-Initialize NullSec in your repository root. This generates a random 256-bit symmetric Master Project Key, encrypts it with your public key, and publishes the project metadata:
+---
+
+## CI/CD Split Tokens & SDK
+
+Generate a scoped split-key service token on an admin machine:
 
 ```bash
-npx nsec init -p my-awesome-app
+nsec token create -e production -n github-actions
+# Returns: nst_tok_<id>_<authSecret>.<wrapKey>
 ```
 
-### 3. Add Secrets
-
-Store encrypted environment variables for your active environment (`development`, `staging`, or `production`):
+Use it in CI/CD or non-Kubernetes servers:
 
 ```bash
-npx nsec set DATABASE_URL "postgres://postgres:secret@localhost:5432/mydb"
-npx nsec set STRIPE_SECRET_KEY "sk_test_51Mz..."
-npx nsec set JWT_SECRET "super-secret-key-123"
+NSEC_TOKEN="nst_tok_<id>_<authSecret>.<wrapKey>" nsec run -e production -- node server.js
 ```
 
-To view current secrets in client memory:
+Or use **`@nsec/sdk`** programmatically in Node.js:
 
-```bash
-npx nsec get
-```
+```typescript
+import { NullSec } from '@nsec/sdk';
 
-### 4. Run Any Application with Injected Secrets
+const vault = new NullSec({
+  project: 'my-app',
+  env: 'production',
+  serverUrl: process.env.NSEC_SERVER_URL || 'http://localhost:4000'
+});
 
-Spawn your application process. `nsec run` retrieves the encrypted payload, decrypts it in memory, and passes the plaintext variables into the child process environment:
-
-```bash
-npx nsec run -- npm run dev
-```
-
-Or for a Next.js / Vite / Node app in a specific environment:
-
-```bash
-npx nsec run -e staging -- node server.js
+await vault.injectEnv();
+const dbUrl = await vault.getSecret('DATABASE_URL');
+const stopWatching = vault.watch(60_000, (secrets, version) => {
+  console.log(`Secrets rotated to v${version}`);
+});
 ```
 
 ---
 
-## Web Administration Dashboard
+## Native Kubernetes Support
 
-Launch the zero-knowledge Web Administration Dashboard from your terminal:
+Install NullSec Server, the MutatingAdmissionWebhook Agent Injector, and the CRD Operator with Helm:
 
 ```bash
-nsec dashboard
+helm install nullsec ./charts/nullsec \
+  --namespace nullsec-system --create-namespace \
+  --set injector.certManager.enabled=true
 ```
 
-- **Cryptographic Signature Login Handoff**: The CLI signs a short-lived, nonced ticket locally with your private key and opens `https://<server>/dashboard#auth=<ticket>`.
-- **Zero-Knowledge URL Fragment Transport**: The `#auth=` hash fragment is extracted by client-side JS and immediately cleared from the address bar, keeping credentials out of server access logs and browser history.
-- **Server Management**:
-  - Live overview metrics (Total Users, Server Admins, Pending Invites, Projects).
-  - Searchable user table with 1-click **Promote to Admin** / **Demote to Member**.
-  - Invite token management with 1-click **Copy Registration Command** and instant revocation.
-  - Strict security boundary: secret ciphertext and decryption keys are never loaded into the browser.
+Enroll your cluster and grant a role access to an environment:
+
+```bash
+nsec k8s cluster register prod --mode token_review --k8s-api https://kubernetes.default.svc
+nsec k8s role create payments-api \
+  --cluster prod --env production \
+  --namespaces payments --service-accounts api-sa \
+  --public-key-file cluster.pub.jwk.json
+nsec k8s grant payments-api
+```
+
+### Option A: Pod Agent Injector (In-Memory `tmpfs`, Zero etcd Secrets)
+
+```yaml
+metadata:
+  annotations:
+    nullsec.io/inject: "true"
+    nullsec.io/project: "payments"
+    nullsec.io/role: "payments-api"
+    nullsec.io/env: "production"
+    nullsec.io/format: "files" # files | dotenv | json | template
+```
+
+### Option B: CRD Operator (`NullSecSecret` → Native Kubernetes `Secret`)
+
+See [`examples/k8s-operator-crd/store-and-secret.yaml`](examples/k8s-operator-crd/store-and-secret.yaml).
+
+---
+
+## Zero Custom Crypto Architecture
+
+| Layer | Standard | Audited Library |
+| :--- | :--- | :--- |
+| Signing Keys | `EdDSA` / `Ed25519` JWK (`kid` = RFC 7638 thumbprint) | `jose` |
+| Encryption Keys | `ECDH-ES+A256KW` / `X25519` JWK | `jose` |
+| Secrets Envelope | Compact JWE (`alg: dir`, `enc: A256GCM`) | `jose` |
+| User / K8s Key Wrap | Compact JWE (`alg: ECDH-ES+A256KW`, `enc: A256GCM`) | `jose` |
+| Split Service Token Wrap | Compact JWE (`alg: A256KW`, `enc: A256GCM`) | `jose` |
+| API Auth & Dashboard Tickets | `NSec-JWS` (`EdDSA`, `htm`/`htu`/`ath`/`jti`, 60s expiry) | `jose` |
+| K8s OIDC JWKS Auth | Remote/local JWKS verification | `jose` |
+| Hashing, KDF & Headless Keyring | BLAKE2b-256, Argon2id + XSalsa20-Poly1305, CSPRNG, `memcmp` | `libsodium-wrappers-sumo` |
+| Resource IDs | Prefixed URL-safe IDs | `nanoid` |
+
+See [`docs/pages/security/cryptography.mdx`](docs/pages/security/cryptography.mdx) for the full specification and threat model.
 
 ---
 
 ## Self-Hosted Deployments
 
-### Option A: 1-Click Docker Compose (Persistent SQLite)
-
-Deploy NullSec anywhere in seconds using Docker Compose and Node.js built-in SQLite (`node:sqlite`):
-
-```bash
-cd apps/server-docker
-docker compose up -d
-```
-
-- Live at `http://localhost:4000`.
-- Data is persisted in named volume `nullsec_data` (`/data/nullsec.db`).
-- Zero external database setup required.
-
-### Option B: Cloudflare Workers + D1 (Serverless Edge)
-
-Deploy NullSec to Cloudflare's global edge network backed by Cloudflare D1 SQL:
-
-```bash
-cd apps/server-cloudflare
-wrangler d1 execute nullsec-db --file=./schema.sql
-wrangler deploy
-```
-
----
-
-## CLI Command Reference
-
-The CLI is available under the aliases `nsec`, `zvault`, and `nullsec`.
-
-| Command | Arguments / Flags | Description |
-| :--- | :--- | :--- |
-| `nsec run` | `-- <command...>`<br>`-e, --env <env>`<br>`--offline`<br>`--no-cache`<br>`--storage <mode>` | Fetches, decrypts secrets in memory, and spawns the target command with injected `process.env`. |
-| `nsec register` | `<email>`<br>`-t, --token <token>`<br>`-s, --server <url>`<br>`--storage <mode>` | Generates local Ed25519/RSA keys in OS Keyring and registers public keys on the server. |
-| `nsec dashboard` | `-s, --server <url>`<br>`--no-open` | Opens the Web Admin Dashboard with zero-knowledge cryptographic signature login. |
-| `nsec invite` | `<email>`<br>`-r, --role <role>`<br>`--expires-in <days>` | Generates a single-use invite token and outputs a shareable registration command (admin only). |
-| `nsec rotate-keys` | `-s, --server <url>`<br>`--storage <mode>` | Generates a new cryptographic keypair and updates public keys on the server using existing signature auth. |
-| `nsec admin users` | `-s, --server <url>` | Lists all registered users on the server (admin only). |
-| `nsec admin promote` | `<email>`<br>`-s, --server <url>` | Promotes a server user to Administrator role (admin only). |
-| `nsec admin demote` | `<email>`<br>`-s, --server <url>` | Demotes an administrator to Member role (admin only). |
-| `nsec admin invites` | `-s, --server <url>` | Lists all active and pending invite tokens (admin only). |
-| `nsec admin revoke-invite` | `<inviteId>`<br>`-s, --server <url>` | Revokes an active invite token (admin only). |
-| `nsec whoami` | `-s, --server <url>`<br>`--storage <mode>` | Displays current identity, server connections, active project, and cryptographic key fingerprints. |
-| `nsec keys` | `--storage <mode>` | Lists all stored project key identities on this machine. |
-| `nsec init` | `-p, --project <name>`<br>`-s, --server <url>`<br>`-e, --email <email>` | Initializes a new project, creates local keypairs, and registers the project envelope. |
-| `nsec set` | `<key> <value>`<br>`-e, --env <env>` | Encrypts and uploads a secret variable for the target environment. |
-| `nsec get` | `[key]`<br>`-e, --env <env>` | Decrypts and displays one or all secret variables in client memory. |
-| `nsec migrate` | `<file>`<br>`-e, --env <env>`<br>`--dry-run` | Migrates secrets from a `.env` file into NullSec and redacts values in place. |
-| `nsec member add` | `<email>`<br>`-r, --role <role>`<br>`-e, --environments <envs>` | Shares the Project Master Key with a team member using their registered public key. |
-| `nsec token create`| `-e, --env <env>`<br>`-n, --name <name>` | Generates a scoped machine service token for CI/CD pipelines and headless servers. |
+- **Docker Compose + SQLite**: `cd deploy/docker && docker compose up -d`
+- **Cloudflare Workers + D1**: see [`deploy/cloudflare/README.md`](deploy/cloudflare/README.md)
+- **Kubernetes Helm Chart**: see [`charts/nullsec/`](charts/nullsec)
 
 ---
 
 ## Monorepo Packages
 
-```
-zvault/
-├── apps/
-│   ├── docs/                   # Documentation portal (@zvault/docs)
-│   ├── server-cloudflare/      # Server deployment for Cloudflare Workers & D1 (@nsec/server-cloudflare)
-│   └── server-docker/          # 1-click Docker Compose deployment with SQLite (@nsec/server-docker)
+```text
+nsec/
 ├── packages/
-│   ├── cli/                    # CLI executable binary: nsec / zvault (@nsec/cli)
-│   ├── core/                   # Shared DTOs, Zod schemas, HTTP API client (@nsec/core)
-│   ├── crypto/                 # Zero-knowledge cryptographic primitives (@nsec/crypto)
-│   ├── keyring/                # OS Keyring and credential storage abstraction (@nsec/keyring)
-│   ├── sdk/                    # Programmatic Node.js SDK (@nsec/sdk)
-│   └── server/                 # Unified Hono REST API & Web Dashboard backend (@nsec/server)
-├── CHANGELOG.md                # Project version history and release notes
-├── package.json                # Workspace root manifest
-├── pnpm-workspace.yaml         # pnpm workspace definition
-└── turbo.json                  # Turborepo task pipeline configuration
+│   ├── crypto/          # @nsec/crypto — jose + libsodium-wrappers-sumo + nanoid
+│   ├── core/            # @nsec/core — Zod JWK/JWE schemas, K8s DTOs, NSec-JWS client
+│   ├── keyring/         # @nsec/keyring — OS Keyring + Argon2id file store
+│   ├── sdk/             # @nsec/sdk — Programmatic Node.js SDK (Zero K8s deps)
+│   ├── server/          # @nsec/server — Hono REST API, RBAC, K8s auth & Dashboard
+│   ├── cli/             # @nsec/cli — Lightweight `nsec` CLI (Zero K8s deps)
+│   ├── agent/           # @nsec/agent — tmpfs init/sidecar daemon (Zero K8s deps)
+│   ├── k8s-injector/    # @nsec/k8s-injector — MutatingAdmissionWebhook + Key Broker
+│   └── k8s-operator/    # @nsec/k8s-operator — NullSecSecret CRD reconciler
+├── charts/nullsec/      # Production Helm chart + CRDs
+├── deploy/docker/       # Multi-target Dockerfile & Docker Compose
+├── deploy/cloudflare/   # Vendor-neutral Cloudflare Workers + D1 template
+├── docs/                # Hostable Nextra documentation portal (@nsec/docs)
+└── examples/            # Local dev, Node SDK, K8s Injector & Operator examples
 ```
 
 ---
 
-## Programmatic SDK Usage
-
-For Node.js backends that prefer loading secrets dynamically at application boot rather than via CLI wrapper:
-
-```typescript
-import { ZVault } from '@nsec/sdk';
-
-// Initialize client
-const vault = new ZVault({
-  project: 'my-awesome-app',
-  env: 'production',
-  serverUrl: 'https://api.zvault.dev'
-});
-
-// Option 1: Populate process.env dynamically
-await vault.injectEnv();
-console.log(process.env.DATABASE_URL);
-
-// Option 2: Retrieve individual secrets
-const dbUrl = await vault.getSecret('DATABASE_URL');
-const allSecrets = await vault.getAllSecrets();
-```
-
----
-
-## Security & Cryptography Architecture
-
-NullSec adheres to a strict Zero-Knowledge 2-tier Envelope Encryption model:
-
-```
-                           ┌────────────────────────┐
-                           │   Plaintext Secrets    │
-                           │(DATABASE_URL, API_KEY) │
-                           └───────────┬────────────┘
-                                       │
-                               Encrypted with AES-256-GCM
-                               (Project Master Key: PK)
-                                       │
-                                       ▼
-                           ┌────────────────────────┐
-                           │ Encrypted Secrets Blob │ (Stored on Server)
-                           └────────────────────────┘
-
-          ┌────────────────────────────┼────────────────────────────┐
-          │                            │                            │
-   Encrypted with RSA/EC       Encrypted with RSA/EC       Encrypted with RSA/EC
-   User A Public Key           User B Public Key           User C Public Key
-          │                            │                            │
-          ▼                            ▼                            ▼
-┌──────────────────────┐     ┌──────────────────────┐     ┌──────────────────────┐
-│Encrypted PK (User A) │     │Encrypted PK (User B) │     │Encrypted PK (User C) │
-└──────────────────────┘     └──────────────────────┘     └──────────────────────┘
-          │                            │                            │
-  (All encrypted Project Key copies stored in Server `project_keys` table)
-```
-
-1. **Project Master Key ($PK$)**: A cryptographically random 256-bit symmetric key (`AES-256-GCM`) generated locally per environment. Used to encrypt and decrypt the project secrets payload. The server never receives $PK$ in plaintext.
-2. **Multi-User Key Sharing (Envelope)**: $PK$ is encrypted with each team member's public key (`RSA-OAEP 4096`). The server stores `(projectId, environment, userId) -> encryptedProjectKey`.
-3. **User Identity Keypair**: Each developer has an `Ed25519` keypair (for request authentication & signing) and `RSA-4096` keypair (for envelope key decryption), saved exclusively in their local **OS Keyring**.
-4. **Zero Knowledge Assurance**: Even in the event of a full server database breach, attackers only obtain encrypted ciphertext blobs and public keys. Without a member's private key stored in their local OS Keyring, the secrets cannot be decrypted.
-
----
-
-## Local Development
+## Development
 
 ```bash
-# 1. Install dependencies
 pnpm install
-
-# 2. Build all packages
+pnpm lint
 pnpm build
-
-# 3. Run test suite across all packages
+pnpm typecheck
 pnpm test
-
-# 4. Start local development mode (watch mode via Turborepo)
-pnpm dev
-
-# 5. Start the Server locally (with SQLite persistence)
-DATABASE_PATH=./dev.db pnpm --filter @nsec/server dev
+helm lint charts/nullsec
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ---
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+Licensed under the [Apache License, Version 2.0](LICENSE).

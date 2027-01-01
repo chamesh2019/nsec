@@ -1,10 +1,10 @@
-import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
 import {
-  KeyringError,
-  KeyringUnavailableError,
   CredentialsNotFoundError,
-  InvalidCredentialsError
+  InvalidCredentialsError,
+  KeyringError,
+  KeyringUnavailableError
 } from '../src/errors.js';
 
 describe('Keyring Errors', () => {

@@ -1,22 +1,19 @@
-import { Hono } from 'hono';
-import crypto from 'node:crypto';
 import { CreateInviteInputSchema, type InviteTokenDTO } from '@nsec/core';
+import { generateId, randomUrlSafeToken } from '@nsec/crypto';
+import { Hono } from 'hono';
 import type { DatabaseAdapter, StoredInviteTokenRecord } from '../db/types.js';
-import { verifyAuthHeaders, hashToken } from '../middleware/auth.js';
+import { authenticateRequest, hashToken } from '../middleware/auth.js';
 
 export function createInviteRoutes(db: DatabaseAdapter): Hono {
   const router = new Hono();
 
-  // POST /api/v1/invites - Create invite token (admin only)
   router.post('/api/v1/invites', async (c) => {
-    const body = await c.req.json().catch(() => ({}));
-    const auth = await verifyAuthHeaders(c.req.header(), body, db);
+    const { auth, body } = await authenticateRequest(c, db);
     if (!auth.authenticated || !auth.user) {
       return c.json({ error: 'AuthenticationError', message: auth.error || 'Unauthorized' }, 401);
     }
-
     if (auth.user.role !== 'admin') {
-      return c.json({ error: 'Forbidden', message: 'Admin role required to generate invite tokens' }, 403);
+      return c.json({ error: 'Forbidden', message: 'Admin role required to generate invite tokens.' }, 403);
     }
 
     const parseResult = CreateInviteInputSchema.safeParse(body);
@@ -25,20 +22,14 @@ export function createInviteRoutes(db: DatabaseAdapter): Hono {
     }
 
     const { email, role, expiresAt } = parseResult.data;
-
-    // Check if user is already registered
-    const existing = await db.getUserByEmail(email);
-    if (existing) {
-      return c.json({
-        error: 'ConflictError',
-        message: `User with email "${email}" is already registered.`
-      }, 409);
+    if (await db.getUserByEmail(email)) {
+      return c.json({ error: 'ConflictError', message: `User "${email}" is already registered.` }, 409);
     }
 
-    const tokenId = `inv_${crypto.randomBytes(8).toString('hex')}`;
-    const rawSecret = crypto.randomBytes(24).toString('hex');
+    const tokenId = generateId('inv', 16);
+    const rawSecret = await randomUrlSafeToken(24);
     const fullToken = `ns_inv_${tokenId}_${rawSecret}`;
-    const tokenHash = hashToken(fullToken);
+    const tokenHash = await hashToken(fullToken);
 
     const record: StoredInviteTokenRecord = {
       id: tokenId,
@@ -49,7 +40,6 @@ export function createInviteRoutes(db: DatabaseAdapter): Hono {
       expiresAt,
       createdAt: new Date().toISOString()
     };
-
     await db.saveInviteToken(record);
 
     const response: InviteTokenDTO = {
@@ -61,19 +51,16 @@ export function createInviteRoutes(db: DatabaseAdapter): Hono {
       expiresAt: record.expiresAt,
       createdAt: record.createdAt
     };
-
     return c.json(response, 201);
   });
 
-  // GET /api/v1/invites - List pending invite tokens (admin only)
   router.get('/api/v1/invites', async (c) => {
-    const auth = await verifyAuthHeaders(c.req.header(), null, db);
+    const { auth } = await authenticateRequest(c, db);
     if (!auth.authenticated || !auth.user) {
       return c.json({ error: 'AuthenticationError', message: auth.error || 'Unauthorized' }, 401);
     }
-
     if (auth.user.role !== 'admin') {
-      return c.json({ error: 'Forbidden', message: 'Admin role required to view invite tokens' }, 403);
+      return c.json({ error: 'Forbidden', message: 'Admin role required to view invite tokens.' }, 403);
     }
 
     const invites = await db.listInviteTokens();
@@ -85,28 +72,21 @@ export function createInviteRoutes(db: DatabaseAdapter): Hono {
       expiresAt: inv.expiresAt,
       createdAt: inv.createdAt
     }));
-
     return c.json(safeInvites, 200);
   });
 
-  // DELETE /api/v1/invites/:id - Revoke invite token (admin only)
   router.delete('/api/v1/invites/:id', async (c) => {
-    const auth = await verifyAuthHeaders(c.req.header(), null, db);
+    const { auth } = await authenticateRequest(c, db);
     if (!auth.authenticated || !auth.user) {
       return c.json({ error: 'AuthenticationError', message: auth.error || 'Unauthorized' }, 401);
     }
-
     if (auth.user.role !== 'admin') {
-      return c.json({ error: 'Forbidden', message: 'Admin role required to revoke invite tokens' }, 403);
+      return c.json({ error: 'Forbidden', message: 'Admin role required to revoke invite tokens.' }, 403);
     }
 
-    const id = c.req.param('id');
-    const success = await db.deleteInviteToken(id);
-
+    const success = await db.deleteInviteToken(c.req.param('id'));
     return c.json({ success }, 200);
   });
 
   return router;
 }
-
-export const inviteRoutes = createInviteRoutes;

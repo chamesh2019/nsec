@@ -1,10 +1,11 @@
-import { loadConfig, NullSecApiClient, type NullSecConfig } from '@nsec/core';
+import { loadConfig, NullSecApiClient, type NullSecConfig, type WrappedProjectKeyDTO } from '@nsec/core';
 import {
-  generateProjectKey,
-  encryptProjectSecrets,
-  decryptProjectSecrets,
-  encryptProjectKeyForUser,
-  decryptProjectKeyWithUserKey
+  decryptSecretsPayload,
+  encryptSecretsPayload,
+  generateProjectMasterKey,
+  type JWK,
+  unwrapProjectKeyWithPrivateKey,
+  wrapProjectKeyForRecipient
 } from '@nsec/crypto';
 import { createCredentialStore, type KeyringStorage } from '@nsec/keyring';
 import { getRequiredCredentials } from './auth-helper.js';
@@ -30,34 +31,65 @@ export async function executeSet(
 
   const client = new NullSecApiClient({
     serverUrl: config.serverUrl,
-    signingKeys: { privateKey: creds.token || creds.privateKey, publicKey: creds.publicKey || '' }
+    signingKeys: {
+      privateKeyJwk: creds.signingPrivateKeyJwk,
+      publicKeyJwk: creds.signingPublicKeyJwk
+    }
   });
 
   let currentSecrets: Record<string, string> = {};
-  let projectKey: string;
+  let projectKey: JWK;
+  let version = 1;
+  let isNewEnvironment = false;
 
   try {
     const existing = await client.fetchSecrets(config.project, environment);
-    projectKey = decryptProjectKeyWithUserKey(existing.encryptedProjectKey, creds.privateKey);
-    currentSecrets = decryptProjectSecrets(existing.secretsPayload, projectKey);
+    projectKey = await unwrapProjectKeyWithPrivateKey(existing.encryptedProjectKey, creds.encryptionPrivateKeyJwk);
+    currentSecrets = await decryptSecretsPayload(existing.secretsPayload, projectKey);
+    version = existing.version + 1;
   } catch {
-    // If first secret, generate new Project Key for this environment
-    projectKey = generateProjectKey();
+    projectKey = await generateProjectMasterKey();
+    isNewEnvironment = true;
   }
 
   currentSecrets[key] = value;
+  const secretsPayload = await encryptSecretsPayload(currentSecrets, projectKey, version);
 
-  const secretsPayload = encryptProjectSecrets(currentSecrets, projectKey);
+  const user = await client.getUser(creds.email);
+  const projectKeys: Record<string, WrappedProjectKeyDTO> = {
+    [user.id]: await wrapProjectKeyForRecipient(projectKey, user.publicKeys.encryptionKeyJwk)
+  };
 
-  // Lookup user info to get user id for projectKeys mapping
-  const user = await client.getUser(creds.email || creds.publicKey || '');
-  const encryptedKey = encryptProjectKeyForUser(projectKey, user.publicKeys.encryptionKey);
+  if (isNewEnvironment) {
+    // Wrap the new project master key for all authorized project members and K8s roles in this env
+    try {
+      const project = await client.getProject(config.project);
+      for (const member of project.members) {
+        if (member.userId === user.id) continue;
+        if (member.environments.includes('*') || member.environments.includes(environment)) {
+          const memberUser = await client.getUser(member.userId);
+          projectKeys[memberUser.id] = await wrapProjectKeyForRecipient(
+            projectKey,
+            memberUser.publicKeys.encryptionKeyJwk
+          );
+        }
+      }
+      const roles = await client.listK8sRoles(config.project);
+      for (const role of roles) {
+        if (role.environment === environment) {
+          projectKeys[role.id] = await wrapProjectKeyForRecipient(projectKey, role.encryptionPublicJwk);
+        }
+      }
+    } catch {
+      // Fall back to wrapping only for current user
+    }
+  }
 
   const res = await client.uploadSecrets({
     projectId: config.project,
     environment,
     secretsPayload,
-    projectKeys: { [user.id]: encryptedKey }
+    projectKeys
   });
 
   return { key, version: res.version };
@@ -76,12 +108,15 @@ export async function executeGet(
 
   const client = new NullSecApiClient({
     serverUrl: config.serverUrl,
-    signingKeys: { privateKey: creds.token || creds.privateKey, publicKey: creds.publicKey || '' }
+    signingKeys: {
+      privateKeyJwk: creds.signingPrivateKeyJwk,
+      publicKeyJwk: creds.signingPublicKeyJwk
+    }
   });
 
   const existing = await client.fetchSecrets(config.project, environment);
-  const projectKey = decryptProjectKeyWithUserKey(existing.encryptedProjectKey, creds.privateKey);
-  const secrets = decryptProjectSecrets(existing.secretsPayload, projectKey);
+  const projectKey = await unwrapProjectKeyWithPrivateKey(existing.encryptedProjectKey, creds.encryptionPrivateKeyJwk);
+  const secrets = await decryptSecretsPayload(existing.secretsPayload, projectKey);
 
   if (key) {
     if (!(key in secrets)) {

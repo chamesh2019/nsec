@@ -1,0 +1,102 @@
+{
+  "taskId": "task-20261231-01",
+  "taskTitle": "NullSec Open-Source, Zero-Custom-Crypto & Native Kubernetes Restructure",
+  "status": "COMPLETED",
+  "activePlanDocument": "docs/plans/2026-12-31-oss-k8s-restructure-plan.md",
+  "createdAt": "2026-12-31T18:27:00.000Z",
+  "updatedAt": "2026-12-31T18:43:00.000Z",
+  "currentStepIndex": 8,
+  "totalSteps": 8,
+  "steps": [
+    {
+      "stepIndex": 1,
+      "title": "OSS Repository Structure, Governance, Tooling & Lifecycle Initialization",
+      "targetFiles": [".gitignore", "LICENSE", "NOTICE", "CODE_OF_CONDUCT.md", "SECURITY.md", "CONTRIBUTING.md", "AGENTS.md", "biome.json", ".changeset/config.json", ".github/**", "pnpm-workspace.yaml", "package.json", "turbo.json", "deploy/docker/**", "deploy/cloudflare/**"],
+      "status": "COMPLETED",
+      "startedAt": "2026-12-31T18:27:00.000Z",
+      "completedAt": "2026-12-31T18:31:44.000Z",
+      "verificationResult": "PASSED",
+      "notes": "pnpm install succeeded across all 13 workspace projects."
+    },
+    {
+      "stepIndex": 2,
+      "title": "@nsec/crypto Clean Rewrite (jose + libsodium-wrappers-sumo)",
+      "targetFiles": ["packages/crypto/**"],
+      "status": "COMPLETED",
+      "startedAt": "2026-12-31T18:30:00.000Z",
+      "completedAt": "2026-12-31T18:33:00.000Z",
+      "verificationResult": "PASSED",
+      "notes": "Zero node:crypto/crypto.subtle. Build, typecheck, and 7/7 tests passed."
+    },
+    {
+      "stepIndex": 3,
+      "title": "@nsec/core & @nsec/keyring Modernization",
+      "targetFiles": ["packages/core/**", "packages/keyring/**"],
+      "status": "COMPLETED",
+      "startedAt": "2026-12-31T18:33:00.000Z",
+      "completedAt": "2026-12-31T18:35:00.000Z",
+      "verificationResult": "PASSED",
+      "notes": "Core 12/12 tests and Keyring 16/16 tests passed (including Argon2id & live OS keyring)."
+    },
+    {
+      "stepIndex": 4,
+      "title": "@nsec/server Hardening, RBAC Fixes, Persistent Sessions & Kubernetes Auth",
+      "targetFiles": ["packages/server/**"],
+      "status": "COMPLETED",
+      "startedAt": "2026-12-31T18:35:00.000Z",
+      "completedAt": "2026-12-31T18:37:00.000Z",
+      "verificationResult": "PASSED",
+      "notes": "Zero node:crypto. Both Memory and SQLite adapter test suites passed."
+    },
+    {
+      "stepIndex": 5,
+      "title": "@nsec/sdk Full Implementation & @nsec/cli Upgrade",
+      "targetFiles": ["packages/sdk/**", "packages/cli/**"],
+      "status": "COMPLETED",
+      "startedAt": "2026-12-31T18:37:00.000Z",
+      "completedAt": "2026-12-31T18:38:50.000Z",
+      "verificationResult": "PASSED",
+      "notes": "SDK 2/2 tests and CLI 15/15 tests passed (developer PC run, offline cache, split token, migrate, K8s admin)."
+    },
+    {
+      "stepIndex": 6,
+      "title": "Native Kubernetes Runtime Packages (@nsec/agent, @nsec/k8s-injector, @nsec/k8s-operator)",
+      "targetFiles": ["packages/agent/**", "packages/k8s-injector/**", "packages/k8s-operator/**"],
+      "status": "COMPLETED",
+      "startedAt": "2026-12-31T18:39:00.000Z",
+      "completedAt": "2026-12-31T18:40:45.000Z",
+      "verificationResult": "PASSED",
+      "notes": "Agent 2/2, Injector 2/2 (full e2e server->broker->agent), Operator 1/1 (sync, skip, drift heal, rotation, errors)."
+    },
+    {
+      "stepIndex": 7,
+      "title": "Production Helm Chart (charts/nullsec), Container Builds & Examples",
+      "targetFiles": ["charts/nullsec/**", "deploy/docker/**", "examples/**"],
+      "status": "COMPLETED",
+      "startedAt": "2026-12-31T18:40:45.000Z",
+      "completedAt": "2026-12-31T18:41:30.000Z",
+      "verificationResult": "PASSED",
+      "notes": "helm lint charts/nullsec passed (0 failed) and helm template renders cleanly."
+    },
+    {
+      "stepIndex": 8,
+      "title": "Documentation (README.md, docs/, apps/docs) & Final Workspace Gate",
+      "targetFiles": ["docs/**", "apps/docs/**", "README.md", "CHANGELOG.md"],
+      "status": "COMPLETED",
+      "startedAt": "2026-12-31T18:41:30.000Z",
+      "completedAt": "2026-12-31T18:43:00.000Z",
+      "verificationResult": "PASSED",
+      "notes": "Full workspace grep, pnpm lint, pnpm build, pnpm typecheck, pnpm test, and helm lint all exited 0."
+    }
+  ],
+  "history": [
+    {
+      "completedAt": "2026-12-31T18:43:00.000Z",
+      "summary": "Completed full Apache-2.0 OSS, zero-custom-crypto (jose + libsodium-wrappers-sumo), RBAC hardening, SDK/split-token, and native Kubernetes restructure."
+    },
+    {
+      "completedAt": "2027-01-01T00:59:00.000Z",
+      "summary": "Migrated deploy/cloudflare from Wrangler to cf CLI (cloudflare.config.ts + D1 migration), unified docs/ as a static-exportable Nextra portal (@nsec/docs) with cf static-assets hosting, and aligned all repository/GHCR URLs to chamesh2019/nsec."
+    }
+  ]
+}

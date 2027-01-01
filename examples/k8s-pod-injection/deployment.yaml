@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments-api
+  namespace: payments
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: payments-api
+  template:
+    metadata:
+      labels:
+        app: payments-api
+      annotations:
+        nullsec.io/inject: "true"
+        nullsec.io/project: "payments"
+        nullsec.io/role: "payments-api"
+        nullsec.io/env: "production"
+        nullsec.io/format: "files"
+        nullsec.io/mount-path: "/nullsec/secrets"
+        nullsec.io/agent-init-only: "false"
+    spec:
+      serviceAccountName: payments-api-sa
+      containers:
+        - name: api
+          image: ghcr.io/example/payments-api:latest

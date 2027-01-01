@@ -1,5 +1,5 @@
-import { loadConfig, NullSecApiClient, type NullSecConfig } from '@nsec/core';
-import { decryptProjectKeyWithUserKey, encryptProjectKeyForUser } from '@nsec/crypto';
+import { loadConfig, NullSecApiClient, type NullSecConfig, type WrappedProjectKeyDTO } from '@nsec/core';
+import { unwrapProjectKeyWithPrivateKey, wrapProjectKeyForRecipient } from '@nsec/crypto';
 import { createCredentialStore, type KeyringStorage } from '@nsec/keyring';
 import { getRequiredCredentials } from './auth-helper.js';
 
@@ -25,22 +25,25 @@ export async function executeAddMember(
 
   const client = new NullSecApiClient({
     serverUrl: config.serverUrl,
-    signingKeys: { privateKey: creds.token || creds.privateKey, publicKey: creds.publicKey || '' }
+    signingKeys: {
+      privateKeyJwk: creds.signingPrivateKeyJwk,
+      publicKeyJwk: creds.signingPublicKeyJwk
+    }
   });
 
-  // 1. Fetch target user public encryption key
   const targetUser = await client.getUser(email);
-
-  // 2. Decrypt project key for each shared environment and re-encrypt with target user's public key
-  const environmentKeys: Record<string, { encryptedKey: string; algorithm: 'RSA-OAEP-4096' }> = {};
+  const environmentKeys: Record<string, WrappedProjectKeyDTO> = {};
 
   for (const env of environments) {
     try {
       const secretsRes = await client.fetchSecrets(config.project, env);
-      const projectKey = decryptProjectKeyWithUserKey(secretsRes.encryptedProjectKey, creds.privateKey);
-      environmentKeys[env] = encryptProjectKeyForUser(projectKey, targetUser.publicKeys.encryptionKey);
+      const projectKey = await unwrapProjectKeyWithPrivateKey(
+        secretsRes.encryptedProjectKey,
+        creds.encryptionPrivateKeyJwk
+      );
+      environmentKeys[env] = await wrapProjectKeyForRecipient(projectKey, targetUser.publicKeys.encryptionKeyJwk);
     } catch {
-      // If environment has no secrets yet, skip
+      // Environment has no secrets yet
     }
   }
 

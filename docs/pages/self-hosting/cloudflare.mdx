@@ -1,0 +1,50 @@
+# Cloudflare Workers + D1 (`cf` CLI)
+
+Deploy `@nsec/server` to Cloudflare's edge using the official [`cf` CLI](https://developers.cloudflare.com/cf/) and typed `deploy/cloudflare/cloudflare.config.ts` configuration.
+
+## 1. Authenticate with `cf`
+
+```bash
+npm install --global cf
+cf auth login
+```
+
+For CI/CD, set `CLOUDFLARE_API_TOKEN` instead of running `cf auth login`.
+
+## 2. Create or Provision D1 Database
+
+```bash
+cf d1 create --name nullsec-db
+export CLOUDFLARE_D1_DATABASE_ID="<YOUR_D1_DATABASE_ID>"
+```
+
+(`cf deploy` can also auto-provision the D1 database binding if `CLOUDFLARE_D1_DATABASE_ID` is omitted.)
+
+## 3. Apply D1 Schema Migrations
+
+```bash
+cd deploy/cloudflare
+
+# Remote D1 database
+cf d1 migrations apply <YOUR_D1_DATABASE_ID>
+
+# Local simulation
+cf d1 migrations apply <YOUR_D1_DATABASE_ID> --local
+```
+
+## 4. Develop Locally & Deploy
+
+`cf` delegates Worker bundling and local dev to `@cloudflare/vite-plugin` (recommended):
+
+```bash
+pnpm add -D @cloudflare/vite-plugin@^2.0.0 vite
+
+# Local dev server
+cf dev
+
+# Deploy Worker
+cf deploy
+
+# Deploy with bootstrap secret JSON file ({"NSEC_BOOTSTRAP_TOKEN": "..."})
+cf deploy --secrets-file .secrets.json
+```

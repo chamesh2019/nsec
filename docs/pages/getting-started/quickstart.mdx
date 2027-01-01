@@ -1,0 +1,82 @@
+# Developer Quickstart
+
+NullSec is built first and foremost for **developer PCs** (macOS, Linux, Windows, WSL) without requiring Kubernetes or plaintext `.env` files on disk.
+
+## 1. Register Your Local Identity
+
+Generate an Ed25519 signing JWK and X25519 encryption JWK stored securely in your OS Keyring. The first registered user on a server automatically becomes the server administrator.
+
+```bash
+nsec register alice@example.com --server http://localhost:4000
+```
+
+Additional developers register using a single-use invite token issued by an admin:
+
+```bash
+nsec invite bob@example.com --role member --days 7
+nsec register bob@example.com --token ns_inv_xxx --server http://localhost:4000
+```
+
+## 2. Initialize a Project
+
+```bash
+nsec init -p my-app --server http://localhost:4000
+```
+
+This writes `nullsec.config.json` in your repository root.
+
+## 3. Store & Retrieve Encrypted Secrets
+
+```bash
+nsec set DATABASE_URL "postgres://localhost:5432/mydb"
+nsec set STRIPE_SECRET_KEY "sk_test_..."
+nsec get DATABASE_URL
+```
+
+You can also migrate an existing `.env` file and redact its values in place:
+
+```bash
+nsec migrate .env.local --env development
+```
+
+## 4. Inject Secrets at Runtime (`nsec run`)
+
+Fetch ciphertext, unwrap it in client memory, and inject decrypted values directly into your child process's `process.env`:
+
+```bash
+nsec run -- npm run dev
+nsec run -e staging -- node server.js
+```
+
+### Offline Resilience
+
+`nsec run` caches encrypted JWE envelopes locally (`0o600`). When disconnected from the server:
+
+```bash
+nsec run --offline -- npm run dev
+```
+
+Pass `--no-cache` to bypass reading or writing the offline cache.
+
+## 5. Headless Linux / SSH / WSL
+
+On machines without a desktop keyring daemon, enable **Argon2id + XSalsa20-Poly1305** encrypted file storage:
+
+```bash
+export NSEC_KEYRING_PASSPHRASE="your-strong-passphrase"
+nsec register dev@example.com --storage file --server http://localhost:4000
+nsec run --storage file -- npm run dev
+```
+
+## 6. Team Sharing, Key Rotation & Web Dashboard
+
+```bash
+# Share environment keys with a teammate via their X25519 public JWK
+nsec member add bob@example.com --role developer --environments development,staging
+
+# Rotate your local Ed25519/X25519 JWK bundle
+nsec rotate-keys
+
+# Launch the zero-knowledge Web Admin Dashboard (single-use #auth=<jwt> fragment)
+nsec dashboard
+```

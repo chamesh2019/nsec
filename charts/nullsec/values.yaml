@@ -1,0 +1,73 @@
+global:
+  imagePullPolicy: IfNotPresent
+
+server:
+  enabled: true
+  replicas: 1
+  image:
+    repository: ghcr.io/chamesh2019/nsec-server
+    tag: "0.4.0"
+  service:
+    type: ClusterIP
+    port: 4000
+  persistence:
+    enabled: true
+    size: 2Gi
+    storageClassName: ""
+  bootstrapTokenSecretName: ""
+  externalUrl: ""
+  ingress:
+    enabled: false
+    className: ""
+    annotations: {}
+    hosts:
+      - host: nullsec.example.com
+        paths:
+          - path: /
+            pathType: Prefix
+    tls: []
+  resources: {}
+
+injector:
+  enabled: true
+  replicas: 2
+  image:
+    repository: ghcr.io/chamesh2019/nsec-k8s-injector
+    tag: "0.4.0"
+  agentImage:
+    repository: ghcr.io/chamesh2019/nsec-agent
+    tag: "0.4.0"
+  audience: nullsec
+  failurePolicy: Fail
+  clusterKeySecret:
+    name: nullsec-cluster-key
+    key: cluster.priv.jwk.json
+  certManager:
+    enabled: false
+  tls:
+    caBundle: ""
+    secretName: nullsec-injector-tls
+  namespaceSelector:
+    matchExpressions:
+      - key: kubernetes.io/metadata.name
+        operator: NotIn
+        values:
+          - kube-system
+          - nullsec-system
+  resources: {}
+
+operator:
+  enabled: true
+  replicas: 1
+  image:
+    repository: ghcr.io/chamesh2019/nsec-k8s-operator
+    tag: "0.4.0"
+  reconcileIntervalSeconds: 30
+  resources: {}
+
+networkPolicy:
+  enabled: false
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1

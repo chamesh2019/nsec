@@ -1,0 +1,18 @@
+apiVersion: v2
+name: nullsec
+description: Zero-knowledge secret vault server, MutatingAdmissionWebhook Agent Injector, and CRD Operator for Kubernetes
+type: application
+version: 0.4.0
+appVersion: "0.4.0"
+keywords:
+  - secrets
+  - zero-knowledge
+  - vault
+  - kubernetes
+  - webhook
+  - operator
+home: https://github.com/chamesh2019/nsec
+sources:
+  - https://github.com/chamesh2019/nsec
+maintainers:
+  - name: NullSec Contributors

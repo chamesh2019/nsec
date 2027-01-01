@@ -1,0 +1,47 @@
+# Programmatic SDK (`@nsec/sdk`)
+
+Use `@nsec/sdk` when your Node.js application prefers loading secrets programmatically at boot instead of wrapping startup with `nsec run`. It carries **zero** Kubernetes client dependencies.
+
+## Installation
+
+```bash
+pnpm add @nsec/sdk
+```
+
+## Usage
+
+```typescript
+import { NullSec } from '@nsec/sdk';
+
+const vault = new NullSec({
+  project: 'my-app',
+  env: 'production',
+  serverUrl: process.env.NSEC_SERVER_URL || 'http://localhost:4000'
+});
+
+// Populate process.env without overwriting existing variables by default
+await vault.injectEnv();
+
+// Or fetch individual / all secrets
+const dbUrl = await vault.getSecret('DATABASE_URL');
+const allSecrets = await vault.getAllSecrets();
+
+// Poll for rotated secret versions
+const stopWatching = vault.watch(
+  60_000,
+  (secrets, version) => {
+    console.log(`Secrets updated to v${version} (${Object.keys(secrets).length} keys)`);
+  },
+  (err) => {
+    console.error('Failed to refresh secrets:', err);
+  }
+);
+```
+
+## Credential Resolution Priority
+
+`NullSec` automatically selects the active Zero-Knowledge authentication mode in order:
+
+1. **Split-Key CI/CD Service Token**: `options.serviceToken`, `NSEC_TOKEN`, or `NULLSEC_TOKEN` (`nst_<id>_<authSecret>.<wrapKey>`).
+2. **Kubernetes Workload ServiceAccount**: `options.k8sRole` (or `NSEC_K8S_ROLE`) paired with `options.k8sPrivateKeyJwk` and a projected ServiceAccount JWT (`options.k8sTokenPath` or `/var/run/secrets/kubernetes.io/serviceaccount/token`).
+3. **Developer PC Keyring / File Storage**: credentials from `@nsec/keyring` (`keyring`, `file`, or `memory`, optional Argon2id `passphrase`).

@@ -1,0 +1,28 @@
+{{- if and .Values.injector.enabled .Values.injector.certManager.enabled }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ include "nullsec.fullname" . }}-selfsigned
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nullsec.labels" . | nindent 4 }}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "nullsec.fullname" . }}-injector-tls
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nullsec.labels" . | nindent 4 }}
+spec:
+  secretName: {{ .Values.injector.tls.secretName }}
+  dnsNames:
+    - {{ include "nullsec.fullname" . }}-injector
+    - {{ include "nullsec.fullname" . }}-injector.{{ .Release.Namespace }}.svc
+    - {{ include "nullsec.fullname" . }}-injector.{{ .Release.Namespace }}.svc.cluster.local
+  issuerRef:
+    name: {{ include "nullsec.fullname" . }}-selfsigned
+    kind: Issuer
+{{- end }}

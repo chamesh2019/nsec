@@ -1,0 +1,46 @@
+{
+  "name": "@nsec/k8s-operator",
+  "version": "0.4.0",
+  "description": "NullSec Kubernetes CRD Operator reconciling NullSecSecret resources to native Kubernetes Secrets",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "nsec-k8s-operator": "./dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chamesh2019/nsec.git",
+    "directory": "packages/k8s-operator"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test 'test/**/*.test.ts'",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@kubernetes/client-node": "^2.0.3",
+    "@nsec/core": "workspace:*",
+    "@nsec/crypto": "workspace:*"
+  },
+  "devDependencies": {
+    "@nsec/server": "workspace:*",
+    "jose": "^6.3.1",
+    "tsup": "^8.0.0",
+    "typescript": "^5.6.0"
+  }
+}

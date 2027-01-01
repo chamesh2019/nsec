@@ -1,0 +1,22 @@
+# Docker & Compose Self-Hosting
+
+Run `@nsec/server` with built-in SQLite persistence (`node:sqlite`) in one command:
+
+```bash
+cd deploy/docker
+docker compose up -d
+```
+
+- Listens on `http://localhost:4000`
+- Persists data in the `nullsec_data` Docker volume (`/data/nullsec.db`)
+- Health probes: `/health` (liveness) and `/readyz` (readiness)
+- Optional bootstrap token: set `NSEC_BOOTSTRAP_TOKEN` in your environment
+
+## Building Multi-Target Images
+
+```bash
+docker build --target server       -f deploy/docker/Dockerfile -t ghcr.io/chamesh2019/nsec-server:0.4.0 .
+docker build --target agent        -f deploy/docker/Dockerfile -t ghcr.io/chamesh2019/nsec-agent:0.4.0 .
+docker build --target k8s-injector -f deploy/docker/Dockerfile -t ghcr.io/chamesh2019/nsec-k8s-injector:0.4.0 .
+docker build --target k8s-operator -f deploy/docker/Dockerfile -t ghcr.io/chamesh2019/nsec-k8s-operator:0.4.0 .
+```

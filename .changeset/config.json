@@ -1,0 +1,23 @@
+{
+  "$schema": "https://unpkg.com/@changesets/config@3.0.0/schema.json",
+  "changelog": "@changesets/cli/changelog",
+  "commit": false,
+  "fixed": [
+    [
+      "@nsec/crypto",
+      "@nsec/core",
+      "@nsec/keyring",
+      "@nsec/sdk",
+      "@nsec/server",
+      "@nsec/cli",
+      "@nsec/agent",
+      "@nsec/k8s-injector",
+      "@nsec/k8s-operator"
+    ]
+  ],
+  "linked": [],
+  "access": "public",
+  "baseBranch": "main",
+  "updateInternalDependencies": "patch",
+  "ignore": ["@nsec/docs", "@nsec/deploy-cloudflare", "@nsec/deploy-docker"]
+}

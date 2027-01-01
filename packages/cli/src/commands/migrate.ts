@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { loadConfig, type NullSecConfig } from '@nsec/core';
 import { createCredentialStore, type KeyringStorage } from '@nsec/keyring';
-import { parseDotenv, type ParsedEntry } from './dotenv-parser.js';
+import { type ParsedEntry, parseDotenv } from './dotenv-parser.js';
 import { executeSet } from './secrets.js';
 
 export interface ExecuteMigrateOptions {
@@ -49,21 +49,16 @@ const REDACTED = '[REDACTED]';
  * case. Already-uploaded secrets remain in NullSec and the user can rerun
  * to retry.
  */
-export async function executeMigrate(
-  options: ExecuteMigrateOptions
-): Promise<MigrateResult> {
+export async function executeMigrate(options: ExecuteMigrateOptions): Promise<MigrateResult> {
   const cwd = options.cwd || process.cwd();
-  const filePath = path.isAbsolute(options.file)
-    ? options.file
-    : path.resolve(cwd, options.file);
+  const filePath = path.isAbsolute(options.file) ? options.file : path.resolve(cwd, options.file);
 
   const original = await fs.readFile(filePath, 'utf-8');
   const parsed = parseDotenv(original);
 
   const config = await loadConfig(cwd, options.configOverride);
   const environment = options.env || config.defaultEnvironment || 'development';
-  const credentialStore =
-    options.credentialStore || (await createCredentialStore({ mode: config.storage }));
+  const credentialStore = options.credentialStore || (await createCredentialStore({ mode: config.storage }));
 
   const uploaded: string[] = [];
   const skipped: MigrateResult['skipped'] = [];
@@ -122,11 +117,7 @@ export async function executeMigrate(
  * else: key name, leading `export ` prefix, original quoting style, and
  * trailing inline comments on unquoted values.
  */
-function redactLines(
-  lines: string[],
-  entries: ParsedEntry[],
-  uploadedKeys: string[]
-): string[] {
+function redactLines(lines: string[], entries: ParsedEntry[], uploadedKeys: string[]): string[] {
   const uploadedSet = new Set(uploadedKeys);
   const entryByKey = new Map(entries.map((e) => [e.key, e]));
   const out = lines.slice();
@@ -137,10 +128,13 @@ function redactLines(
     const idx = entry.line - 1;
     const originalLine = lines[idx];
 
-    out[idx] = originalLine.replace(/^(\s*(?:export\s+)?)([A-Za-z_][A-Za-z0-9_]*)(\s*=\s*)(.*)$/, (_match, prefix: string, k: string, eq: string, rest: string) => {
-      if (k !== key) return _match;
-      return `${prefix}${k}${eq}${formatRedactedValue(entry.quoted, rest)}`;
-    });
+    out[idx] = originalLine.replace(
+      /^(\s*(?:export\s+)?)([A-Za-z_][A-Za-z0-9_]*)(\s*=\s*)(.*)$/,
+      (_match, prefix: string, k: string, eq: string, rest: string) => {
+        if (k !== key) return _match;
+        return `${prefix}${k}${eq}${formatRedactedValue(entry.quoted, rest)}`;
+      }
+    );
   }
 
   return out;
@@ -159,12 +153,13 @@ function formatRedactedValue(quoted: ParsedEntry['quoted'], originalRest: string
     case 'single':
       return `'${REDACTED}'`;
     case 'none':
-    default:
+    default: {
       // If the original had a trailing inline comment, keep the comment.
       const hashIdx = trimmed.search(/\s#/);
       if (hashIdx !== -1) {
         return `${REDACTED}${trimmed.slice(hashIdx)}`;
       }
       return REDACTED;
+    }
   }
 }

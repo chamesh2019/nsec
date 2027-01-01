@@ -1,0 +1,29 @@
+# Hosting These Docs (`docs/`)
+
+The `docs/` directory is a standalone, static-exportable [Nextra](https://nextra.site) project (`@nsec/docs`).
+
+## Build Static Output
+
+```bash
+pnpm install
+pnpm --filter @nsec/docs build
+```
+
+This generates a fully static website in `docs/out/`.
+
+## Hosting Options
+
+### Cloudflare Workers Static Assets (`cf` CLI)
+
+`docs/cloudflare.config.ts` is preconfigured for static asset hosting:
+
+```bash
+pnpm --filter @nsec/docs cf:deploy
+# runs: next build && cf deploy ./out
+```
+
+### GitHub Pages / Vercel / Netlify
+
+- **Root directory**: `docs`
+- **Build command**: `pnpm --filter @nsec/docs build` (or `next build` from `docs/`)
+- **Output directory**: `out`

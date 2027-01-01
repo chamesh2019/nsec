@@ -1,7 +1,8 @@
-import crypto from 'node:crypto';
-import { loadConfig, findConfigFile, NullSecApiClient } from '@nsec/core';
-import { createCredentialStore, type StorageMode, type KeyringStorage } from '@nsec/keyring';
-import { normalizeServerUrl, serverAccountKey, isServerAccountKey, serverUrlFromAccountKey } from './url-helpers.js';
+import { findConfigFile, loadConfig } from '@nsec/core';
+import { formatKeyFingerprint } from '@nsec/crypto';
+import { createCredentialStore, type KeyringStorage, type StorageMode } from '@nsec/keyring';
+import { DEFAULT_SERVER_URL } from './auth-helper.js';
+import { isServerAccountKey, normalizeServerUrl, serverAccountKey, serverUrlFromAccountKey } from './url-helpers.js';
 
 export interface KeysCommandOptions {
   storage?: StorageMode;
@@ -29,12 +30,6 @@ export interface WhoamiResult {
   identities: ServerIdentityInfo[];
 }
 
-export function computeKeyFingerprint(keyPem: string): string {
-  const clean = keyPem.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, '');
-  const hash = crypto.createHash('sha256').update(clean).digest('hex');
-  return hash.slice(0, 16).match(/.{1,4}/g)?.join(':') || hash.slice(0, 16);
-}
-
 export async function executeWhoami(options: KeysCommandOptions = {}): Promise<WhoamiResult> {
   const cwd = options.cwd || process.cwd();
   let project = '(none - outside project directory)';
@@ -50,27 +45,29 @@ export async function executeWhoami(options: KeysCommandOptions = {}): Promise<W
       serverUrl = options.serverUrl ? normalizeServerUrl(options.serverUrl) : normalizeServerUrl(config.serverUrl);
       storage = options.storage || config.storage || 'keyring';
       inProject = true;
-    } catch {}
+    } catch {
+      // ignore invalid config when inspecting global identity
+    }
   }
 
   const store = options.credentialStore || (await createCredentialStore({ mode: storage }));
 
-  // If in a project or explicit --server was specified, show single server identity
   if (inProject || serverUrl) {
-    const activeServer = serverUrl || 'https://nsec.chames.dev';
-    let creds = (await store.getCredentials(serverAccountKey(activeServer))) ||
-                (await store.getCredentials(project)) ||
-                (await store.getCredentials('default'));
+    const activeServer = serverUrl || DEFAULT_SERVER_URL;
+    const creds =
+      (await store.getCredentials(serverAccountKey(activeServer))) ||
+      (await store.getCredentials(project)) ||
+      (await store.getCredentials('default'));
 
     if (!creds) {
       throw new Error(
         `No cryptographic keys found for server "${activeServer}".\n` +
-        `Run \x1b[36mnsec register <your-email> --server ${activeServer}\x1b[0m to generate keys.`
+          `Run "nsec register <your-email> --server ${activeServer}" to generate keys.`
       );
     }
 
-    const signingFp = creds.publicKey ? computeKeyFingerprint(creds.publicKey) : undefined;
-    const encFp = creds.privateKey ? computeKeyFingerprint(creds.privateKey) : undefined;
+    const signingFp = creds.signingPublicKeyJwk ? await formatKeyFingerprint(creds.signingPublicKeyJwk) : undefined;
+    const encFp = creds.encryptionPublicKeyJwk ? await formatKeyFingerprint(creds.encryptionPublicKeyJwk) : undefined;
     const identity: ServerIdentityInfo = {
       serverUrl: creds.serverUrl || activeServer,
       userEmail: creds.email || '(unregistered or offline)',
@@ -91,20 +88,19 @@ export async function executeWhoami(options: KeysCommandOptions = {}): Promise<W
     };
   }
 
-  // Outside project with no specific server specified: list all server identities
-  const accounts = typeof store.listAccounts === 'function' ? await store.listAccounts() : ['default'];
+  const accounts = await store.listAccounts();
   const serverAccounts = accounts.filter((a) => isServerAccountKey(a));
-  const candidateAccounts = serverAccounts.length > 0 ? serverAccounts : (accounts.includes('default') ? ['default'] : accounts);
+  const candidateAccounts =
+    serverAccounts.length > 0 ? serverAccounts : accounts.includes('default') ? ['default'] : accounts;
 
   const identities: ServerIdentityInfo[] = [];
-
   for (const acc of candidateAccounts) {
     const creds = await store.getCredentials(acc);
     if (!creds) continue;
 
     const accServer = creds.serverUrl || (isServerAccountKey(acc) ? serverUrlFromAccountKey(acc) : 'default');
-    const signingFp = creds.publicKey ? computeKeyFingerprint(creds.publicKey) : undefined;
-    const encFp = creds.privateKey ? computeKeyFingerprint(creds.privateKey) : undefined;
+    const signingFp = creds.signingPublicKeyJwk ? await formatKeyFingerprint(creds.signingPublicKeyJwk) : undefined;
+    const encFp = creds.encryptionPublicKeyJwk ? await formatKeyFingerprint(creds.encryptionPublicKeyJwk) : undefined;
 
     identities.push({
       serverUrl: accServer,
@@ -118,7 +114,7 @@ export async function executeWhoami(options: KeysCommandOptions = {}): Promise<W
   if (identities.length === 0) {
     throw new Error(
       `No cryptographic keys found on this machine.\n` +
-      `Run \x1b[36mnsec register <your-email> --server https://nsec.chames.dev\x1b[0m to generate keys.`
+        `Run "nsec register <your-email> --server ${DEFAULT_SERVER_URL}" to generate keys.`
     );
   }
 
@@ -140,13 +136,11 @@ export async function executeListKeys(options: KeysCommandOptions = {}): Promise
   try {
     const config = await loadConfig(options.cwd || process.cwd());
     storage = options.storage || config.storage || 'keyring';
-  } catch {}
-
-  const store = options.credentialStore || (await createCredentialStore({ mode: storage }));
-  if (typeof store.listAccounts !== 'function') {
-    return ['default'];
+  } catch {
+    // ignore outside project directory
   }
 
+  const store = options.credentialStore || (await createCredentialStore({ mode: storage }));
   const accounts = await store.listAccounts();
   const results: string[] = [];
 
@@ -154,11 +148,7 @@ export async function executeListKeys(options: KeysCommandOptions = {}): Promise
     if (isServerAccountKey(acc)) {
       const creds = await store.getCredentials(acc);
       const url = serverUrlFromAccountKey(acc);
-      if (creds?.email) {
-        results.push(`${url} (${creds.email})`);
-      } else {
-        results.push(url);
-      }
+      results.push(creds?.email ? `${url} (${creds.email})` : url);
     } else {
       results.push(acc);
     }

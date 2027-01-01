@@ -1,8 +1,8 @@
-import { generateUserKeyPair } from '@nsec/crypto';
 import { loadConfig, NullSecApiClient } from '@nsec/core';
-import { createCredentialStore, type StorageMode, type KeyringStorage } from '@nsec/keyring';
+import { generatePrincipalKeyBundle } from '@nsec/crypto';
+import { createCredentialStore, type KeyringStorage, type StorageMode } from '@nsec/keyring';
+import { createCredentialsFromBundle, DEFAULT_SERVER_URL, getRequiredCredentials } from './auth-helper.js';
 import { normalizeServerUrl, serverAccountKey } from './url-helpers.js';
-import { getRequiredCredentials } from './auth-helper.js';
 
 export interface RotateKeysCommandOptions {
   serverUrl?: string;
@@ -23,49 +23,37 @@ export async function executeRotateKeys(
     serverUrl = serverUrl || config.serverUrl;
     storageMode = options.storage || config.storage || 'keyring';
   } catch {
-    serverUrl = serverUrl || 'https://nsec.chames.dev';
+    serverUrl = serverUrl || DEFAULT_SERVER_URL;
   }
 
   const normServerUrl = normalizeServerUrl(serverUrl);
   const store = options.credentialStore || (await createCredentialStore({ mode: storageMode }));
   const existingCreds = await getRequiredCredentials('global', store, normServerUrl);
 
-  // 1. Generate brand new local keypair
-  const newKeys = await generateUserKeyPair();
-
-  // 2. Authenticate to server with existing keys and update public keys
+  const newBundle = await generatePrincipalKeyBundle();
   const client = new NullSecApiClient({
     serverUrl: normServerUrl,
     signingKeys: {
-      privateKey: existingCreds.token || existingCreds.privateKey,
-      publicKey: existingCreds.publicKey || ''
+      privateKeyJwk: existingCreds.signingPrivateKeyJwk,
+      publicKeyJwk: existingCreds.signingPublicKeyJwk
     }
   });
 
   await client.rotateKeys({
     publicKeys: {
-      signingKey: newKeys.signing.publicKey,
-      encryptionKey: newKeys.encryption.publicKey
+      signingKeyJwk: newBundle.signing.publicKeyJwk,
+      encryptionKeyJwk: newBundle.encryption.publicKeyJwk
     }
   });
 
-  // 3. Save new keys to local credential store
   const serverKey = serverAccountKey(normServerUrl);
-  const updatedPayload = {
-    keyId: `key_${Date.now()}`,
-    email: existingCreds.email,
-    serverUrl: normServerUrl,
-    privateKey: newKeys.encryption.privateKey,
-    publicKey: newKeys.signing.publicKey,
-    token: newKeys.signing.privateKey,
-    createdAt: new Date().toISOString()
-  };
-
+  const updatedPayload = await createCredentialsFromBundle(existingCreds.email, normServerUrl, newBundle);
   await store.saveCredentials(serverKey, updatedPayload);
+
   const defaultCreds = await store.getCredentials('default');
   if (defaultCreds?.email === existingCreds.email) {
     await store.saveCredentials('default', updatedPayload);
   }
 
-  return { email: existingCreds.email || '', serverUrl: normServerUrl };
+  return { email: existingCreds.email, serverUrl: normServerUrl };
 }

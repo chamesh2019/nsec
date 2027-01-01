@@ -1,5 +1,5 @@
-import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
 import { parseDotenv } from '../src/commands/dotenv-parser.js';
 
 describe('parseDotenv', () => {
