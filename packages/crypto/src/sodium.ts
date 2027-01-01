@@ -1,5 +1,5 @@
 import _sodium from 'libsodium-wrappers-sumo';
-import { nanoid } from 'nanoid';
+import { customAlphabet } from 'nanoid';
 import { DecryptionError, InvalidKeyError } from './errors.js';
 
 export type Sodium = typeof _sodium;
@@ -14,8 +14,11 @@ export async function getSodium(): Promise<Sodium> {
   return candidate;
 }
 
+const urlSafeId = customAlphabet('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-', 16);
+
 export function generateId(prefix: string, size = 16): string {
-  return `${prefix}_${nanoid(size)}`;
+  if (size === 16) return `${prefix}_${urlSafeId()}`;
+  return `${prefix}_${urlSafeId(size)}`;
 }
 
 export async function randomUrlSafeToken(byteLength = 32): Promise<string> {

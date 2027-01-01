@@ -62,7 +62,10 @@ test('envelope: encrypts/decrypts secrets payload and rejects tampering or wrong
 
   await assert.rejects(() => decryptSecretsPayload(envelope, wrongPk), /Decryption failed/);
 
-  const tampered = envelope.jwe.slice(0, -2) + (envelope.jwe.endsWith('aa') ? 'bb' : 'aa');
+  const parts = envelope.jwe.split('.');
+  const tag = parts[4];
+  parts[4] = (tag[0] === 'A' ? 'B' : 'A') + tag.slice(1);
+  const tampered = parts.join('.');
   await assert.rejects(() => decryptSecretsPayload({ jwe: tampered, version: 3 }, pk), /Decryption failed/);
 });
 
@@ -91,6 +94,12 @@ test('envelope: split-key CI/CD service token keeps wrapKey strictly client-side
   assert.ok(!created.authBearer.includes('.'));
   assert.notEqual(created.authHash, created.authBearer);
   assert.equal(created.authHash, await blake2bHashHex(created.authBearer));
+
+  // Verify 200 consecutive generated IDs/tokens never contain delimiter-breaking underscores
+  for (let i = 0; i < 200; i += 1) {
+    const id = generateId('tok', 16);
+    assert.match(id, /^tok_[A-Za-z0-9-]{16}$/);
+  }
 
   const parsed = parseSplitServiceToken(created.fullToken);
   assert.equal(parsed.tokenId, created.tokenId);
