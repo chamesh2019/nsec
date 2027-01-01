@@ -1,0 +1,10 @@
+.git
+.github
+node_modules
+**/node_modules
+**/dist
+**/.turbo
+docs/.next
+docs/out
+deploy/cloudflare/.cloudflare
+*.log

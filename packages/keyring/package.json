@@ -30,7 +30,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@napi-rs/keyring": "^1.3.0",
+    "@napi-rs/keyring": "^2.1.3",
     "@nsec/crypto": "workspace:*"
   },
   "devDependencies": {

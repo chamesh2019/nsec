@@ -117,8 +117,7 @@ export class OSKeyringProvider implements KeyringStorage {
     let deleted = false;
     try {
       const entry = new AsyncEntry(this.service, account);
-      await entry.deletePassword();
-      deleted = true;
+      deleted = await entry.deletePassword();
     } catch {
       // entry may not exist in OS keyring
     }
