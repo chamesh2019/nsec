@@ -33,9 +33,8 @@ jobs:
       - name: Create Release Pull Request or Publish to npm
         uses: changesets/action@v2
         with:
-          publish-script: pnpm changeset publish
+          publish-script: ${{ secrets.NPM_TOKEN != '' && 'pnpm changeset publish' || '' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
