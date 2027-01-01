@@ -31,7 +31,7 @@
   },
   "dependencies": {
     "@nsec/crypto": "workspace:*",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "tsup": "^8.0.0",
