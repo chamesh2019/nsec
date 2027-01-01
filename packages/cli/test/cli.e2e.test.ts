@@ -27,6 +27,7 @@ import {
   executeRun,
   executeSet,
   executeWhoami,
+  normalizeServerUrl,
   SecretsCache
 } from '../src/index.js';
 
@@ -56,6 +57,13 @@ describe('@nsec/cli end-to-end (developer PC + split tokens + K8s admin)', () =>
     server.close();
     await fs.rm(workDir, { recursive: true, force: true });
     await fs.rm(cacheDir, { recursive: true, force: true });
+  });
+
+  it('normalizes server URLs in linear time without backtracking', () => {
+    assert.equal(normalizeServerUrl('http://localhost:4000///'), 'http://localhost:4000');
+    assert.equal(normalizeServerUrl('https://Vault.Example.COM/api///'), 'https://vault.example.com/api');
+    const longSlashInput = `http://localhost:4000/${'/'.repeat(50_000)}a`;
+    assert.equal(normalizeServerUrl(longSlashInput), longSlashInput);
   });
 
   it('registers commands including k8s, without legacy zvault alias', () => {

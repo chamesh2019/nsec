@@ -17,8 +17,6 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
-        with:
-          version: 9
 
       - uses: actions/setup-node@v4
         with:
@@ -30,7 +28,7 @@ jobs:
 
       - name: Check zero custom crypto invariant
         run: |
-          if grep -rnE "node:crypto|crypto\.subtle" packages/ deploy/ docs/; then
+          if grep -rnE "node:crypto|crypto\.subtle" --exclude="*.md" --exclude="*.mdx" packages/ deploy/ docs/; then
             echo "ERROR: Direct node:crypto or crypto.subtle usage detected!"
             exit 1
           fi

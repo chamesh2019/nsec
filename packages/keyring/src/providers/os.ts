@@ -1,13 +1,21 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { AsyncEntry } from '@napi-rs/keyring';
 import { InvalidCredentialsError } from '../errors.js';
 import type { KeyringCredentials, KeyringStorage, StorageMode } from '../types.js';
 
+type PublicKeyringMetadata = Omit<KeyringCredentials, 'signingPrivateKeyJwk' | 'encryptionPrivateKeyJwk'>;
+type SecretKeyringPayload = Pick<KeyringCredentials, 'signingPrivateKeyJwk' | 'encryptionPrivateKeyJwk'>;
+
 export class OSKeyringProvider implements KeyringStorage {
   public readonly name: StorageMode = 'keyring';
   private readonly service: string;
+  private readonly metadataPath: string;
 
-  constructor(service = 'nullsec') {
+  constructor(service = 'nullsec', metadataPath?: string) {
     this.service = service;
+    this.metadataPath = metadataPath || path.join(os.homedir(), '.nullsec', 'keyring-metadata.json');
   }
 
   async isAvailable(): Promise<boolean> {
@@ -20,23 +28,28 @@ export class OSKeyringProvider implements KeyringStorage {
     }
   }
 
-  private async getAccountIndex(): Promise<string[]> {
+  private async readMetadataStore(): Promise<Record<string, PublicKeyringMetadata>> {
     try {
-      const entry = new AsyncEntry(this.service, '__nullsec_index__');
-      const data = await entry.getPassword();
-      return data ? (JSON.parse(data) as string[]) : [];
-    } catch {
-      return [];
+      const raw = await fs.readFile(this.metadataPath, 'utf-8');
+      return JSON.parse(raw) as Record<string, PublicKeyringMetadata>;
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        return {};
+      }
+      throw err;
     }
   }
 
-  private async saveAccountIndex(accounts: string[]): Promise<void> {
-    try {
-      const entry = new AsyncEntry(this.service, '__nullsec_index__');
-      await entry.setPassword(JSON.stringify(Array.from(new Set(accounts))));
-    } catch {
-      // ignore index persistence errors
+  private async writeMetadataStore(store: Record<string, PublicKeyringMetadata>): Promise<void> {
+    const dir = path.dirname(this.metadataPath);
+    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+
+    const tempFile = `${this.metadataPath}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
+    await fs.writeFile(tempFile, JSON.stringify(store, null, 2), { mode: 0o600, encoding: 'utf-8' });
+    if (process.platform !== 'win32') {
+      await fs.chmod(tempFile, 0o600);
     }
+    await fs.rename(tempFile, this.metadataPath);
   }
 
   async saveCredentials(account: string, credentials: KeyringCredentials): Promise<void> {
@@ -48,42 +61,79 @@ export class OSKeyringProvider implements KeyringStorage {
     ) {
       throw new InvalidCredentialsError('keyId, signingPrivateKeyJwk, and encryptionPrivateKeyJwk are required.');
     }
-    const payload = JSON.stringify({ ...credentials });
-    const entry = new AsyncEntry(this.service, account);
-    await entry.setPassword(payload);
 
-    const accounts = await this.getAccountIndex();
-    if (!accounts.includes(account)) {
-      accounts.push(account);
-      await this.saveAccountIndex(accounts);
-    }
+    // Store ONLY private secret key material in the OS Keyring.
+    const secretPayload: SecretKeyringPayload = {
+      signingPrivateKeyJwk: credentials.signingPrivateKeyJwk,
+      encryptionPrivateKeyJwk: credentials.encryptionPrivateKeyJwk
+    };
+    const entry = new AsyncEntry(this.service, account);
+    await entry.setPassword(JSON.stringify(secretPayload));
+
+    // Store non-secret identity metadata separately so listing/displaying accounts never reads secrets.
+    const metadata: PublicKeyringMetadata = {
+      keyId: credentials.keyId,
+      email: credentials.email,
+      serverUrl: credentials.serverUrl,
+      signingPublicKeyJwk: credentials.signingPublicKeyJwk,
+      encryptionPublicKeyJwk: credentials.encryptionPublicKeyJwk,
+      createdAt: credentials.createdAt
+    };
+    const store = await this.readMetadataStore();
+    store[account] = metadata;
+    await this.writeMetadataStore(store);
   }
 
   async getCredentials(account: string): Promise<KeyringCredentials | null> {
+    const store = await this.readMetadataStore();
+    const meta = store[account];
+    if (!meta) return null;
+
     try {
       const entry = new AsyncEntry(this.service, account);
-      const payload = await entry.getPassword();
-      if (!payload) return null;
-      return JSON.parse(payload) as KeyringCredentials;
+      const rawSecret = await entry.getPassword();
+      if (!rawSecret) return null;
+      const secret = JSON.parse(rawSecret) as SecretKeyringPayload;
+      if (!secret.signingPrivateKeyJwk || !secret.encryptionPrivateKeyJwk) {
+        return null;
+      }
+
+      return {
+        keyId: meta.keyId,
+        email: meta.email,
+        serverUrl: meta.serverUrl,
+        signingPublicKeyJwk: meta.signingPublicKeyJwk,
+        encryptionPublicKeyJwk: meta.encryptionPublicKeyJwk,
+        createdAt: meta.createdAt,
+        signingPrivateKeyJwk: secret.signingPrivateKeyJwk,
+        encryptionPrivateKeyJwk: secret.encryptionPrivateKeyJwk
+      };
     } catch {
       return null;
     }
   }
 
   async deleteCredentials(account: string): Promise<boolean> {
+    let deleted = false;
     try {
       const entry = new AsyncEntry(this.service, account);
       await entry.deletePassword();
-      const accounts = await this.getAccountIndex();
-      const filtered = accounts.filter((a) => a !== account);
-      await this.saveAccountIndex(filtered);
-      return true;
+      deleted = true;
     } catch {
-      return false;
+      // entry may not exist in OS keyring
     }
+
+    const store = await this.readMetadataStore();
+    if (account in store) {
+      delete store[account];
+      await this.writeMetadataStore(store);
+      deleted = true;
+    }
+    return deleted;
   }
 
   async listAccounts(): Promise<string[]> {
-    return this.getAccountIndex();
+    const store = await this.readMetadataStore();
+    return Object.keys(store);
   }
 }

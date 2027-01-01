@@ -141,8 +141,12 @@ export function buildCliProgram(): Command {
           storage: options.storage,
           noOpen: options.open === false
         });
-        console.log(`Authenticated dashboard URL for "${res.email}":`);
-        console.log(`  ${res.dashboardUrl}`);
+        if (options.open === false) {
+          console.log(`Authenticated dashboard URL for "${res.email}":`);
+          console.log(`  ${res.dashboardUrl}`);
+        } else {
+          console.log(`Opened NullSec dashboard at ${res.serverUrl}/dashboard`);
+        }
       } catch (err: unknown) {
         console.error(`Error: ${(err as Error)?.message}`);
         process.exit(1);
